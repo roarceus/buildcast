@@ -1,0 +1,52 @@
+# Architecture
+
+## Problem
+When a GitHub Actions workflow run starts, predict the probability it will fail, and
+surface that on the PR as a check run with the main reasons. Keep the model accurate as
+repositories change, automatically and safely.
+
+## System overview
+```
+ TRAINING PIPELINE (Prefect)                                    PRODUCTION (Kubernetes)
+ ┌─────────┐   ┌──────────┐   ┌──────────────┐   ┌──────────┐   ┌──────────────┐
+ │ Ingest  │──▶│ Validate │──▶│ Point-in-time│──▶│ Train +  │──▶│ MLflow model │
+ │ GH API  │   │ pandera  │   │ features     │   │ promotion│   │ registry     │
+ └─────────┘   └──────────┘   └──────────────┘   │ gate     │   └──────┬───────┘
+      ▲            data versioned with DVC       └────▲─────┘          │ GitOps PR bumps
+      │                                               │ retrain        ▼ model version
+      │                                        ┌──────┴──────┐   ┌──────────────┐
+      │                                        │ Drift monitor│◀──│ Model service│◀── GitHub App
+      │                                        │ Evidently    │   │ FastAPI,     │    (Probot):
+      └──── outcomes of predicted runs ────────│ + outcome    │   │ Argo Rollouts│    check runs
+                                               │ join         │   │ canary       │    on PRs
+                                               └──────────────┘   └──────────────┘
+```
+
+## Components
+- **Ingestion**: incremental, rate-limit-aware pulls of workflow runs, jobs and commit
+  metadata for the repos in `configs/repos.yaml`. Raw data as Parquet partitioned by
+  repo/date; snapshots versioned with DVC.
+- **Labels**: `failure` vs `success`; cancelled/skipped/startup_failure excluded; runs that
+  failed then passed on rerun flagged as likely flaky (see ADR when written).
+- **Features**: computed only from information available at run start (changed files,
+  paths touched, commit size, author/workflow/branch recent failure rates, time). One code
+  path for offline and online features.
+- **Training**: time-based splits; baselines (always-pass, last-run-on-branch); logistic
+  regression and XGBoost; everything logged to MLflow.
+- **Promotion gate**: challenger must beat the champion (and the last-run baseline) on the
+  most recent time window by the margin defined in its ADR. Promotion = registry alias +
+  a PR bumping the served model version (GitOps).
+- **Serving**: FastAPI service loads the champion; `/predict`, `/healthz`, `/metrics`.
+  Deployed with Helm via Argo CD; new model versions roll out as Argo Rollouts canaries.
+- **GitHub App**: Probot app receives workflow/PR webhooks, calls the model service,
+  posts a check run with probability, top contributing features and a feedback action.
+- **Monitoring**: predictions logged to Postgres and joined with actual outcomes; service
+  and model metrics in Prometheus/Grafana; Evidently drift reports; drift beyond threshold
+  triggers the retraining flow.
+
+## Environments
+- **local**: kind cluster + docker compose (MLflow, Postgres) inside WSL2.
+- **cloud** (M7): GKE + GCS via Terraform; torn down when not demoing.
+
+## Open questions
+Track as issues and resolve via ADRs in `docs/decisions/`.

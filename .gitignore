@@ -1,0 +1,16 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+mlruns/
+data/raw/
+data/processed/
+node_modules/
+
+# Local only
+CLAUDE.local.md
+.claude/
+learning/
