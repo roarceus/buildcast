@@ -1,0 +1,26 @@
+# Hooks run tools from the uv environment, so versions come from uv.lock.
+repos:
+  - repo: local
+    hooks:
+      - id: no-dashes
+        name: no em or en dashes
+        language: pygrep
+        # pygrep matches bytes, so this is the UTF-8 encoding of U+2013 and U+2014.
+        entry: '\xe2\x80[\x93\x94]'
+        types: [text]
+      - id: ruff-check
+        name: ruff check
+        language: system
+        entry: uv run ruff check --force-exclude
+        types_or: [python, pyi]
+      - id: ruff-format
+        name: ruff format
+        language: system
+        entry: uv run ruff format --check --force-exclude
+        types_or: [python, pyi]
+      - id: mypy
+        name: mypy
+        language: system
+        entry: uv run mypy
+        pass_filenames: false
+        types_or: [python, pyi]
