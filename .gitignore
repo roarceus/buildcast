@@ -14,3 +14,5 @@ node_modules/
 CLAUDE.local.md
 .claude/
 learning/
+dist/
+*.egg-info/
