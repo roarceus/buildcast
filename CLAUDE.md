@@ -49,18 +49,19 @@ drift-triggered retraining. Full design: `docs/architecture.md`. Plan: `docs/roa
 - Docs are part of done: update `docs/architecture.md` when the design changes.
 
 ## Tech stack (change only via ADR)
-Each choice and the alternatives it beat are recorded in `docs/decisions/` (issue 0.3).
-| Concern | Choice |
-|---|---|
-| Data | GitHub REST API → Parquet, DuckDB for queries, pandera for validation |
-| Versioning | git + DVC (local remote, GCS in M7) |
-| Training | scikit-learn, XGBoost; MLflow tracking + model registry |
-| Orchestration | Prefect |
-| Serving | FastAPI model service, Docker, GHCR |
-| Platform | kind locally, GKE in M7 (Terraform); Helm; Argo CD; Argo Rollouts |
-| GitHub App | Probot (TypeScript) |
-| Monitoring | Prometheus, Grafana, Evidently; Postgres for prediction logs |
-| CI | GitHub Actions |
+Each choice and the alternatives it beat are recorded in `docs/decisions/`.
+
+| Concern | Choice | ADR |
+|---|---|---|
+| Data | GitHub REST API → Parquet, DuckDB for queries, pandera for validation | [0002](docs/decisions/0002-data-storage.md), [0003](docs/decisions/0003-data-validation.md) |
+| Versioning | git + DVC (local remote, GCS in M7) | [0004](docs/decisions/0004-data-versioning.md) |
+| Training | scikit-learn, XGBoost; MLflow tracking + model registry | [0005](docs/decisions/0005-training-libraries.md), [0001](docs/decisions/0001-experiment-tracking.md) |
+| Orchestration | Prefect | [0006](docs/decisions/0006-orchestration.md) |
+| Serving | FastAPI model service, Docker, GHCR | [0007](docs/decisions/0007-model-serving.md) |
+| Platform | kind locally, GKE in M7 (Terraform); Helm; Argo CD; Argo Rollouts | [0008](docs/decisions/0008-platform-and-delivery.md) |
+| GitHub App | Probot (TypeScript) | [0009](docs/decisions/0009-github-app.md) |
+| Monitoring | Prometheus, Grafana, Evidently; Postgres for prediction logs | [0010](docs/decisions/0010-monitoring.md) |
+| CI | GitHub Actions; uv for Python and the lockfile | [0011](docs/decisions/0011-ci-and-python-toolchain.md) |
 
 ## ML pitfalls to guard against (raise them when relevant)
 - **Leakage**: features may only use information available when the run *starts*.
