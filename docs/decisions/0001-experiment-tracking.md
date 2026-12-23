@@ -44,7 +44,8 @@ in M7), cost nothing, and give the service a stable way to ask for the current c
 ## Decision
 MLflow. It is the only option that gives me tracking and a registry with aliases on my own
 infrastructure at no cost and under an open-source license that also allows team use, and the alias model maps directly to the champion/challenger
-promotion gate. Running the server myself is part of the platform this project builds.
+promotion gate. Self-hosting keeps run history and model files in my own storage, next to the
+data they came from.
 
 ## Consequences
 - Easier: the gate, the registry workflow, reproducibility and serving all read from one
