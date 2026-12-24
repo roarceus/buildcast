@@ -1,0 +1,17 @@
+{
+  "url": "https://api.github.com/repos/cli/cli/actions/workflows/missing.yml/runs",
+  "status": 404,
+  "headers": {
+    "date": "Thu, 24 Dec 2026 19:36:37 GMT",
+    "x-ratelimit-limit": "5000",
+    "x-ratelimit-remaining": "4903",
+    "x-ratelimit-reset": "1798141855",
+    "x-ratelimit-used": "97",
+    "x-ratelimit-resource": "core"
+  },
+  "body": {
+    "message": "Not Found",
+    "documentation_url": "https://docs.github.com/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow",
+    "status": "404"
+  }
+}

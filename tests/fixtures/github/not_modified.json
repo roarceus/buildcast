@@ -1,0 +1,14 @@
+{
+  "url": "https://api.github.com/repos/cli/cli/actions/workflows/go.yml/runs?per_page=6&created=2026-12-01..2026-12-02",
+  "status": 304,
+  "headers": {
+    "date": "Thu, 24 Dec 2026 19:36:36 GMT",
+    "etag": "\"6abea2dbc6084c16722f591188827564c8deec6adef30f619ca24a6ae99e8e09\"",
+    "x-ratelimit-limit": "5000",
+    "x-ratelimit-remaining": "4906",
+    "x-ratelimit-reset": "1798141855",
+    "x-ratelimit-used": "94",
+    "x-ratelimit-resource": "core"
+  },
+  "body": null
+}
