@@ -1,0 +1,8 @@
+# Settings for the ingestion job. The design is in docs/decisions/0014-ingestion-design.md
+data_dir: data/raw
+# First day to fetch (UTC). GitHub listed no older runs when this was set.
+backfill_start: 2026-04-01
+# Days before the cursor to check again. GitHub allows reruns for 30 days.
+lookback_days: 31
+# Repositories fetched at the same time. Four roughly uses up the hourly quota.
+parallel_repositories: 4
