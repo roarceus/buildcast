@@ -33,6 +33,7 @@ class FakeGitHub:
         self.runs: list[dict[str, Any]] = []
         self.searches: list[str] = []
         self.hidden_runs = 0
+        self.delete_after_search: tuple[int, int] | None = None
         self.replies: dict[str, Any] = {}
         self.paths: list[str] = []
 
@@ -63,6 +64,8 @@ class FakeGitHub:
         headers = {}
         if page * size < len(reachable):
             headers["Link"] = f'<{request.url.copy_set_param("page", page + 1)}>; rel="next"'
+        if self.delete_after_search and len(self.searches) == self.delete_after_search[0]:
+            del self.runs[self.delete_after_search[1]]
         return httpx.Response(200, json=body, headers=headers)
 
 
@@ -102,12 +105,26 @@ def test_too_many_runs_in_one_second_is_an_error() -> None:
         list_runs(github.client(), REPO, WORKFLOW, START, END)
 
 
+@pytest.mark.parametrize("search", [1, 2, 3])
+@pytest.mark.parametrize("position", [0, 249])
+def test_run_deleted_while_listing_loses_no_other_run(search: int, position: int) -> None:
+    """GitHub removed a run of fmtlib/fmt between two pages during the first backfill."""
+    github = FakeGitHub()
+    for n in range(250):
+        github.add_run(END - timedelta(seconds=n))
+    github.delete_after_search = (search, position)
+
+    runs = list_runs(github.client(), REPO, WORKFLOW, START, END)
+
+    assert sorted(run["id"] for run in runs) == [run["id"] for run in github.runs]
+
+
 def test_fewer_runs_than_reported_is_an_error() -> None:
     github = FakeGitHub()
     github.add_run(START)
     github.hidden_runs = 1
 
-    with pytest.raises(GitHubError, match="got 1 of 2"):
+    with pytest.raises(GitHubError, match=r"got 1 of \[2\]"):
         list_runs(github.client(), REPO, WORKFLOW, START, END)
 
 

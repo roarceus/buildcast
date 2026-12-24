@@ -39,6 +39,9 @@ _RUN_FIELDS = (
 )
 _RUN_ENTITIES = ("head_repository", "actor", "triggering_actor")
 
+# GitHub deletes old runs, sometimes while they are being listed. The list is then read again.
+_LISTING_ATTEMPTS = 3
+
 # Conclusions that need job details. Jobs of other runs are not fetched (ADR 0014).
 _FAILED = frozenset({"failure", "timed_out"})
 
@@ -52,7 +55,7 @@ def list_runs(
     """List the latest attempt of every run created from `start` to `end`, both included.
 
     A search returns at most 1,000 runs, so a window with more is split in half until each part
-    fits. Raises GitHubError if GitHub returns a different number of runs than it reports.
+    fits. Raises GitHubError if GitHub keeps returning a different number of runs than it reports.
     """
     path = f"/repos/{repo}/actions/workflows/{workflow}/runs"
     window = f"{start:%Y-%m-%dT%H:%M:%SZ}..{end:%Y-%m-%dT%H:%M:%SZ}"
@@ -71,13 +74,17 @@ def list_runs(
             *list_runs(client, repo, workflow, middle + _ONE_SECOND, end),
         ]
 
-    pages = [first] if total <= _PAGE_SIZE else client.get_all_pages(path, params)
-    runs = {run["id"]: _trim_run(run) for page in pages for run in page["workflow_runs"]}
-    if len(runs) != pages[0]["total_count"]:
-        raise GitHubError(
-            f"{repo} {workflow}: got {len(runs)} of {pages[0]['total_count']} runs for {window}"
-        )
-    return list(runs.values())
+    for _ in range(_LISTING_ATTEMPTS):
+        pages = [first] if total <= _PAGE_SIZE else client.get_all_pages(path, params)
+        runs = {run["id"]: _trim_run(run) for page in pages for run in page["workflow_runs"]}
+        # A total that changes between pages means runs moved to another page and may be missed.
+        reported = {page["total_count"] for page in pages}
+        if reported == {len(runs)}:
+            return list(runs.values())
+        problem = f"{repo} {workflow}: got {len(runs)} of {sorted(reported)} runs for {window}"
+        logger.warning("%s, listing again", problem)
+        first = client.get(path, params).data
+    raise GitHubError(problem)
 
 
 def fetch_earlier_attempts(
