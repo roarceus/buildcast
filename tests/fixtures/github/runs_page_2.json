@@ -1,0 +1,67 @@
+{
+  "url": "https://api.github.com/repositories/212613049/actions/workflows/go.yml/runs?per_page=6&created=2026-12-01..2026-12-02&page=2",
+  "status": 200,
+  "headers": {
+    "date": "Thu, 24 Dec 2026 19:36:36 GMT",
+    "etag": "W/\"6a566308f8954fb9073338ced82292de71ecce1fee537e05a374b388748aa00a\"",
+    "link": "<https://api.github.com/repositories/212613049/actions/workflows/go.yml/runs?per_page=6&created=2026-12-01..2026-12-02&page=1>; rel=\"prev\", <https://api.github.com/repositories/212613049/actions/workflows/go.yml/runs?per_page=6&created=2026-12-01..2026-12-02&page=3>; rel=\"next\", <https://api.github.com/repositories/212613049/actions/workflows/go.yml/runs?per_page=6&created=2026-12-01..2026-12-02&page=3>; rel=\"last\", <https://api.github.com/repositories/212613049/actions/workflows/go.yml/runs?per_page=6&created=2026-12-01..2026-12-02&page=1>; rel=\"first\"",
+    "x-ratelimit-limit": "5000",
+    "x-ratelimit-remaining": "4905",
+    "x-ratelimit-reset": "1798141855",
+    "x-ratelimit-used": "95",
+    "x-ratelimit-resource": "core"
+  },
+  "body": {
+    "total_count": 15,
+    "workflow_runs": [
+      {
+        "id": 46700810684,
+        "run_attempt": 1,
+        "event": "push",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-01T17:14:33Z"
+      },
+      {
+        "id": 46699277747,
+        "run_attempt": 1,
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-01T17:06:49Z"
+      },
+      {
+        "id": 46697246159,
+        "run_attempt": 1,
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "failure",
+        "created_at": "2026-12-01T16:56:34Z"
+      },
+      {
+        "id": 46691661226,
+        "run_attempt": 1,
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-01T16:28:50Z"
+      },
+      {
+        "id": 46671111644,
+        "run_attempt": 1,
+        "event": "push",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-01T14:45:45Z"
+      },
+      {
+        "id": 46668343312,
+        "run_attempt": 1,
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-01T14:31:18Z"
+      }
+    ]
+  }
+}

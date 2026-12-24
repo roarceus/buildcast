@@ -1,0 +1,67 @@
+{
+  "url": "https://api.github.com/repos/cli/cli/actions/workflows/go.yml/runs?per_page=6&created=2026-12-01..2026-12-02",
+  "status": 200,
+  "headers": {
+    "date": "Thu, 24 Dec 2026 19:36:35 GMT",
+    "etag": "W/\"6abea2dbc6084c16722f591188827564c8deec6adef30f619ca24a6ae99e8e09\"",
+    "link": "<https://api.github.com/repositories/212613049/actions/workflows/go.yml/runs?per_page=6&created=2026-12-01..2026-12-02&page=2>; rel=\"next\", <https://api.github.com/repositories/212613049/actions/workflows/go.yml/runs?per_page=6&created=2026-12-01..2026-12-02&page=3>; rel=\"last\"",
+    "x-ratelimit-limit": "5000",
+    "x-ratelimit-remaining": "4906",
+    "x-ratelimit-reset": "1798141855",
+    "x-ratelimit-used": "94",
+    "x-ratelimit-resource": "core"
+  },
+  "body": {
+    "total_count": 15,
+    "workflow_runs": [
+      {
+        "id": 46867831981,
+        "run_attempt": 1,
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-02T11:06:08Z"
+      },
+      {
+        "id": 46728312593,
+        "run_attempt": 1,
+        "event": "push",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-01T19:36:55Z"
+      },
+      {
+        "id": 46728298337,
+        "run_attempt": 1,
+        "event": "push",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-01T19:36:49Z"
+      },
+      {
+        "id": 46728281890,
+        "run_attempt": 1,
+        "event": "push",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-01T19:36:44Z"
+      },
+      {
+        "id": 46728263931,
+        "run_attempt": 1,
+        "event": "push",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-01T19:36:39Z"
+      },
+      {
+        "id": 46726736983,
+        "run_attempt": 1,
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "failure",
+        "created_at": "2026-12-01T19:28:39Z"
+      }
+    ]
+  }
+}

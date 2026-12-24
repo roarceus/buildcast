@@ -24,8 +24,10 @@ repositories change, automatically and safely.
 
 ## Components
 - **Ingestion**: incremental, rate-limit-aware pulls of workflow runs, jobs and commit
-  metadata for the repos in `configs/repos.yaml`. Raw data as Parquet partitioned by
-  repo/date; snapshots versioned with DVC.
+  metadata for the repos in `configs/repos.yaml`. The API client
+  (`src/buildcast/github.py`, ADR 0013) returns complete data or raises, so a failed page
+  never becomes a silent gap. Raw data as Parquet partitioned by repo/date; snapshots
+  versioned with DVC.
 - **Labels**: `failure` vs `success`; cancelled/skipped/startup_failure excluded; runs that
   failed then passed on rerun flagged as likely flaky (see ADR when written).
 - **Features**: computed only from information available at run start (changed files,

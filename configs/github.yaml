@@ -1,0 +1,14 @@
+# Settings for the GitHub API client (src/buildcast/github.py).
+# The waiting and retry rules are explained in docs/decisions/0013-github-api-client.md
+base_url: https://api.github.com
+api_version: "2026-03-10"
+timeout_seconds: 30
+# Tries per request, counting the first one.
+max_attempts: 5
+# Network errors and 5xx: wait 1, 2, 4... seconds, up to the maximum.
+backoff_base_seconds: 1
+backoff_max_seconds: 60
+# Rate limit responses that don't say how long to wait. Doubles on each attempt.
+rate_limit_wait_seconds: 60
+# Stop and wait for the reset when this many requests are left in the hour.
+quota_reserve: 100
