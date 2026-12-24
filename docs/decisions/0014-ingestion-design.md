@@ -72,6 +72,9 @@ The backfill start date, lookback and number of repositories at once are set in 
   failed, so having them is itself an outcome and must never be used as a feature of that run.
 - The commit endpoint lists the files of one commit. For a pull request with several commits, that
   is only the last one, not the whole change. Feature work (2.1) has to take this into account.
+- GitHub drops the steps of older jobs: in a check of two repositories they were missing for May
+  and June 2026 and present from September. Names of failed steps are therefore empty for the first
+  part of the backfill.
 - A rerun that finishes more than 31 days after the run was created can be missed.
 - Revisit if: features need job data for passed runs, the history of changed rows is needed, or
   several machines have to write at once.

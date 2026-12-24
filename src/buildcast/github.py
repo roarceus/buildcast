@@ -20,7 +20,14 @@ _RESET_MARGIN_SECONDS = 1
 
 
 class GitHubError(Exception):
-    """A request failed for good. Any data collected for the same call is discarded."""
+    """A request failed for good. Any data collected for the same call is discarded.
+
+    `status` is the HTTP status if GitHub answered and the error is not worth retrying.
+    """
+
+    def __init__(self, message: str, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
 
 
 @dataclass(frozen=True)
@@ -135,7 +142,7 @@ class GitHubClient:
                 elif response.is_server_error:
                     wait = self._backoff(attempt)
                 else:
-                    raise GitHubError(f"GET {request.url} failed: {problem}")
+                    raise GitHubError(f"GET {request.url} failed: {problem}", response.status_code)
             if attempt < self._config.max_attempts:
                 logger.warning(
                     "GET %s failed (%s), attempt %d of %d, waiting %.0fs",

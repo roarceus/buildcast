@@ -68,7 +68,8 @@ JOBS = Table(
             pa.field("conclusion", pa.string()),
             pa.field("started_at", _TIME),
             pa.field("completed_at", _TIME),
-            pa.field("failed_steps", pa.list_(pa.string()), nullable=False),
+            # Null if GitHub lists no steps. It drops them from older jobs.
+            pa.field("failed_steps", pa.list_(pa.string())),
         ]
     ),
 )
