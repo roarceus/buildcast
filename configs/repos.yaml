@@ -1,0 +1,94 @@
+# Repositories that ingestion pulls workflow runs from.
+# Selection rules, measurements and rejected candidates: docs/decisions/0012-repository-selection.md
+# ci_workflows: files in .github/workflows/ that run the repository's main test suite.
+repositories:
+  - name: dotnet/BenchmarkDotNet
+    language: C#
+    ci_workflows: [run-tests.yaml]
+  - name: MudBlazor/MudBlazor
+    language: C#
+    ci_workflows: [build-test-mudblazor.yml]
+  - name: fmtlib/fmt
+    language: C++
+    ci_workflows: [linux.yml, macos.yml, windows.yml]
+  - name: elixir-lang/elixir
+    language: Elixir
+    ci_workflows: [ci.yml]
+  - name: cli/cli
+    language: Go
+    ci_workflows: [go.yml]
+  - name: gohugoio/hugo
+    language: Go
+    ci_workflows: [test.yml]
+  - name: helm/helm
+    language: Go
+    ci_workflows: [build-test.yml]
+  - name: traefik/traefik
+    language: Go
+    ci_workflows: [test-unit.yaml, test-integration.yaml]
+  - name: spring-projects/spring-boot
+    language: Java
+    ci_workflows: [build-pull-request.yml, ci.yml, build-and-deploy-snapshot.yml]
+  - name: eslint/eslint
+    language: JavaScript
+    ci_workflows: [ci.yml]
+  - name: mui/material-ui
+    language: JavaScript
+    ci_workflows: [ci.yml]
+  - name: detekt/detekt
+    language: Kotlin
+    ci_workflows: [pre-merge.yaml]
+  - name: composer/composer
+    language: PHP
+    ci_workflows: [continuous-integration.yml]
+  - name: laravel/framework
+    language: PHP
+    ci_workflows: [tests.yml]
+  - name: aio-libs/aiohttp
+    language: Python
+    ci_workflows: [ci-cd.yml]
+  - name: psf/black
+    language: Python
+    ci_workflows: [test.yml]
+  - name: pydantic/pydantic
+    language: Python
+    ci_workflows: [ci.yml]
+  - name: pytest-dev/pytest
+    language: Python
+    ci_workflows: [test.yml]
+  - name: scikit-learn/scikit-learn
+    language: Python
+    ci_workflows: [unit-tests.yml]
+  - name: puma/puma
+    language: Ruby
+    ci_workflows: [tests.yml, test_bsd.yml]
+  - name: rubocop/rubocop
+    language: Ruby
+    ci_workflows: [rubocop.yml]
+  - name: diesel-rs/diesel
+    language: Rust
+    ci_workflows: [ci.yml]
+  - name: nushell/nushell
+    language: Rust
+    ci_workflows: [ci.yml]
+  - name: rust-lang/rust-clippy
+    language: Rust
+    ci_workflows: [clippy_pr.yml, clippy_mq.yml]
+  - name: sharkdp/bat
+    language: Rust
+    ci_workflows: [CICD.yml]
+  - name: tauri-apps/tauri
+    language: Rust
+    ci_workflows: [test-core.yml]
+  - name: tokio-rs/tokio
+    language: Rust
+    ci_workflows: [ci.yml]
+  - name: scala/scala3
+    language: Scala
+    ci_workflows: [ci.yaml]
+  - name: meta/docusaurus
+    language: TypeScript
+    ci_workflows: [tests.yml, tests-e2e.yml]
+  - name: vuejs/core
+    language: TypeScript
+    ci_workflows: [ci.yml]
