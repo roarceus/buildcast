@@ -1,16 +1,43 @@
 """Ingestion of workflow runs, jobs and commits from GitHub into raw storage (ADR 0014)."""
 
-from datetime import datetime, timedelta
+import logging
+import signal
+import sys
+from collections import defaultdict
+from collections.abc import Callable, Container, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, date, datetime, time, timedelta
+from pathlib import Path
 from typing import Any
 
-from buildcast.github import GitHubClient, GitHubError
-from buildcast.storage import COMMITS, Row
+from buildcast.config import IngestionConfig, Repository, load_repositories
+from buildcast.github import GitHubClient, GitHubConfig, GitHubError
+from buildcast.storage import COMMITS, JOBS, RUNS, RawStore, Row
+
+logger = logging.getLogger(__name__)
 
 # Limits set by the GitHub API.
 _PAGE_SIZE = 100
 _MAX_SEARCH_RESULTS = 1000
 
 _ONE_SECOND = timedelta(seconds=1)
+_ONE_DAY = timedelta(days=1)
+
+# The parts of a run that are used. A full run is about 12 KB, too much to keep for thousands.
+_RUN_FIELDS = (
+    "id",
+    "run_attempt",
+    "run_number",
+    "event",
+    "status",
+    "conclusion",
+    "head_branch",
+    "head_sha",
+    "created_at",
+    "run_started_at",
+    "updated_at",
+)
+_RUN_ENTITIES = ("head_repository", "actor", "triggering_actor")
 
 # Conclusions that need job details. Jobs of other runs are not fetched (ADR 0014).
 _FAILED = frozenset({"failure", "timed_out"})
@@ -45,7 +72,7 @@ def list_runs(
         ]
 
     pages = [first] if total <= _PAGE_SIZE else client.get_all_pages(path, params)
-    runs = {run["id"]: run for page in pages for run in page["workflow_runs"]}
+    runs = {run["id"]: _trim_run(run) for page in pages for run in page["workflow_runs"]}
     if len(runs) != pages[0]["total_count"]:
         raise GitHubError(
             f"{repo} {workflow}: got {len(runs)} of {pages[0]['total_count']} runs for {window}"
@@ -54,12 +81,16 @@ def list_runs(
 
 
 def fetch_earlier_attempts(
-    client: GitHubClient, repo: str, run: dict[str, Any]
+    client: GitHubClient, repo: str, run: dict[str, Any], skip: Container[int] = ()
 ) -> list[dict[str, Any]]:
-    """Fetch the attempts before the one in `run`, because a run list shows only the latest."""
+    """Fetch the attempts before the one in `run`, because a run list shows only the latest.
+
+    Attempts whose number is in `skip` are left out.
+    """
     return [
         client.get(f"/repos/{repo}/actions/runs/{run['id']}/attempts/{attempt}").data
         for attempt in range(1, run["run_attempt"])
+        if attempt not in skip
     ]
 
 
@@ -115,6 +146,132 @@ def fetch_commit(client: GitHubClient, repo: str, sha: str) -> Row:
     }
 
 
+def ingest_repository(
+    client: GitHubClient,
+    store: RawStore,
+    repository: Repository,
+    config: IngestionConfig,
+    last_day: date,
+) -> None:
+    """Save every run created up to `last_day`, starting a lookback before the cursor.
+
+    The cursor moves after each day, so a stopped run continues at the day it was working on.
+    """
+    repo = repository.name
+    cursor = store.read_cursor(repo)
+    first_day = config.backfill_start
+    if cursor is not None:
+        first_day = max(first_day, cursor - timedelta(days=config.lookback_days))
+    start = datetime.combine(first_day, time.min, UTC)
+    end = datetime.combine(last_day + _ONE_DAY, time.min, UTC) - _ONE_SECOND
+
+    listed = defaultdict(list)
+    for workflow in repository.ci_workflows:
+        for run in list_runs(client, repo, workflow, start, end):
+            listed[datetime.fromisoformat(run["created_at"]).date()].append((workflow, run))
+
+    saved_shas = store.saved_shas(repo)
+    day = first_day
+    while day <= last_day:
+        _ingest_day(client, store, repo, day, listed[day], saved_shas)
+        if cursor is None or day > cursor:
+            store.write_cursor(repo, day)
+        day += _ONE_DAY
+
+
+def _ingest_day(
+    client: GitHubClient,
+    store: RawStore,
+    repo: str,
+    day: date,
+    listed: Sequence[tuple[str, dict[str, Any]]],
+    saved_shas: set[str],
+) -> None:
+    """Fetch what is new or changed on one day and rewrite its files.
+
+    Saved rows are kept even if GitHub no longer lists them. `saved_shas` is updated.
+    """
+    runs = {(row["run_id"], row["run_attempt"]): row for row in store.read_day(RUNS, repo, day)}
+    jobs = store.read_day(JOBS, repo, day)
+    commits = store.read_day(COMMITS, repo, day)
+
+    for workflow, run in listed:
+        finished = {
+            attempt
+            for (run_id, attempt), row in runs.items()
+            if run_id == run["id"] and row["status"] == "completed"
+        }
+        attempts = fetch_earlier_attempts(client, repo, run, skip=finished)
+        saved = runs.get((run["id"], run["run_attempt"]))
+        if saved is None or saved["updated_at"] != _time(run["updated_at"]):
+            attempts.append(run)
+        for attempt in attempts:
+            row, new_jobs = fetch_run(client, repo, workflow, attempt)
+            key = (row["run_id"], row["run_attempt"])
+            runs[key] = row
+            jobs = [job for job in jobs if (job["run_id"], job["run_attempt"]) != key] + new_jobs
+
+    for sha in sorted({row["head_sha"] for row in runs.values()} - saved_shas):
+        commits.append(fetch_commit(client, repo, sha))
+
+    # Runs go last: a run that is on disk always has its commit and jobs on disk too.
+    store.write_day(COMMITS, repo, day, commits)
+    store.write_day(JOBS, repo, day, jobs)
+    store.write_day(RUNS, repo, day, list(runs.values()))
+    saved_shas.update(row["sha"] for row in commits)
+    logger.info("%s %s: %d attempts, %d jobs", repo, day, len(runs), len(jobs))
+
+
+def ingest_all(
+    new_client: Callable[[], GitHubClient],
+    store: RawStore,
+    repositories: Sequence[Repository],
+    config: IngestionConfig,
+    last_day: date,
+) -> list[str]:
+    """Ingest several repositories at once and return the names of those that failed.
+
+    An error stops only its own repository.
+    """
+
+    def ingest(repository: Repository) -> bool:
+        try:
+            ingest_repository(new_client(), store, repository, config, last_day)
+        except Exception:
+            logger.exception("%s failed", repository.name)
+            return False
+        return True
+
+    with ThreadPoolExecutor(config.parallel_repositories) as executor:
+        succeeded = list(executor.map(ingest, repositories))
+    return [r.name for r, ok in zip(repositories, succeeded, strict=True) if not ok]
+
+
+def main() -> None:
+    """Ingest every repository in `configs/repos.yaml` up to yesterday (UTC)."""
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    # Stop at once on Ctrl+C instead of waiting for the threads. A stopped run can be continued.
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+
+    config = IngestionConfig.from_yaml(Path("configs/ingestion.yaml"))
+    github = GitHubConfig.from_yaml(Path("configs/github.yaml"))
+    failed = ingest_all(
+        lambda: GitHubClient.from_env(github),
+        RawStore(config.data_dir),
+        load_repositories(Path("configs/repos.yaml")),
+        config,
+        last_day=datetime.now(UTC).date() - _ONE_DAY,
+    )
+    if failed:
+        sys.exit(f"Ingestion failed for: {', '.join(failed)}")
+
+
+def _trim_run(run: dict[str, Any]) -> dict[str, Any]:
+    entities = {name: run[name] and {"id": run[name]["id"]} for name in _RUN_ENTITIES}
+    return {name: run[name] for name in _RUN_FIELDS} | entities
+
+
 def _fetch_jobs(client: GitHubClient, repo: str, run: dict[str, Any]) -> list[Row]:
     path = f"/repos/{repo}/actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs"
     pages = client.get_all_pages(path, {"per_page": _PAGE_SIZE})
@@ -148,3 +305,7 @@ def _id(entity: dict[str, Any] | None) -> int | None:
 
 def _time(value: str | None) -> datetime | None:
     return datetime.fromisoformat(value) if value else None
+
+
+if __name__ == "__main__":
+    main()

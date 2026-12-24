@@ -145,6 +145,15 @@ class RawStore:
         pq.write_table(data, temporary)
         temporary.replace(path)
 
+    def saved_shas(self, repo: str) -> set[str]:
+        """Return every commit already saved for a repository, on any day."""
+        folder = self._root / COMMITS.name / _repo_folder(repo)
+        return {
+            sha
+            for path in folder.glob("*/data.parquet")
+            for sha in pq.ParquetFile(path).read(columns=["sha"])["sha"].to_pylist()
+        }
+
     def read_cursor(self, repo: str) -> date | None:
         """Return the last fully ingested day, or None before the first one."""
         path = self._cursor_path(repo)
@@ -159,11 +168,15 @@ class RawStore:
         temporary.replace(path)
 
     def _day_path(self, table: Table, repo: str, day: date) -> Path:
-        partition = Path(f"repo={quote(repo, safe='')}") / f"date={day.isoformat()}"
-        return self._root / table.name / partition / "data.parquet"
+        folder = self._root / table.name / _repo_folder(repo)
+        return folder / f"date={day.isoformat()}" / "data.parquet"
 
     def _cursor_path(self, repo: str) -> Path:
         return self._root / "cursors" / f"{quote(repo, safe='')}.txt"
+
+
+def _repo_folder(repo: str) -> str:
+    return f"repo={quote(repo, safe='')}"
 
 
 def _key(table: Table, row: Row) -> tuple[Any, ...]:

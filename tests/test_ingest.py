@@ -1,14 +1,22 @@
 """Tests for ingestion against a small in-memory GitHub that enforces the real search limits."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 
+from buildcast.config import IngestionConfig, Repository
 from buildcast.github import GitHubClient, GitHubConfig, GitHubError
-from buildcast.ingest import fetch_commit, fetch_earlier_attempts, fetch_run, list_runs
+from buildcast.ingest import (
+    fetch_commit,
+    fetch_earlier_attempts,
+    fetch_run,
+    ingest_all,
+    ingest_repository,
+    list_runs,
+)
 from buildcast.storage import COMMITS, JOBS, RUNS, RawStore
 
 CONFIG = GitHubConfig.from_yaml(Path(__file__).parents[1] / "configs" / "github.yaml")
@@ -32,10 +40,12 @@ class FakeGitHub:
         return GitHubClient(CONFIG, "token", transport=httpx.MockTransport(self._answer))
 
     def add_run(self, created: datetime) -> None:
-        self.runs.append({"id": len(self.runs) + 1, "created_at": f"{created:%Y-%m-%dT%H:%M:%SZ}"})
+        self.runs.append(run(id=len(self.runs) + 1, created_at=f"{created:%Y-%m-%dT%H:%M:%SZ}"))
 
     def _answer(self, request: httpx.Request) -> httpx.Response:
         params = request.url.params
+        if REPO not in request.url.path:
+            return httpx.Response(404, json={"message": "Not Found"})
         if "created" not in params:
             path = request.url.path.removeprefix(f"/repos/{REPO}")
             self.paths.append(path)
@@ -256,3 +266,207 @@ def test_other_commit_errors_are_raised() -> None:
 
     with pytest.raises(GitHubError, match="Bad credentials"):
         fetch_commit(github.client(), REPO, "abc")
+
+
+def commit_page(date: str = "2026-12-01T09:00:00Z") -> dict[str, Any]:
+    return {
+        "author": {"id": 21},
+        "commit": {"committer": {"date": date}},
+        "parents": [],
+        "stats": {"additions": 1, "deletions": 0},
+        "files": [],
+    }
+
+
+class Project:
+    """A repository on the fake GitHub, its local store, and the command to ingest it."""
+
+    def __init__(self, root: Path) -> None:
+        self.github = FakeGitHub()
+        self.root = root
+        self.store = RawStore(root)
+        self.config = IngestionConfig(
+            data_dir=root,
+            backfill_start=date(2026, 11, 1),
+            lookback_days=10,
+            parallel_repositories=2,
+        )
+
+    def publish(self, new: dict[str, Any], jobs: list[dict[str, Any]] | None = None) -> None:
+        """Add an attempt. Like GitHub, the run list shows only the latest one."""
+        self.github.runs = [old for old in self.github.runs if old["id"] != new["id"]] + [new]
+        attempt = f"/actions/runs/{new['id']}/attempts/{new['run_attempt']}"
+        self.github.replies |= {
+            attempt: new,
+            f"{attempt}/jobs": {"jobs": jobs or []},
+            f"/commits/{new['head_sha']}": commit_page(),
+        }
+
+    def ingest(self, last_day: date) -> list[str]:
+        """Ingest and return the detail requests that were made."""
+        self.github.paths.clear()
+        self.github.searches.clear()
+        repository = Repository(REPO, "Python", (WORKFLOW,))
+        ingest_repository(self.github.client(), self.store, repository, self.config, last_day)
+        return list(self.github.paths)
+
+    def attempts(self, day: date) -> list[tuple[int, int, str | None]]:
+        rows = self.store.read_day(RUNS, REPO, day)
+        return [(row["run_id"], row["run_attempt"], row["conclusion"]) for row in rows]
+
+    def files(self) -> dict[Path, bytes]:
+        return {path: path.read_bytes() for path in self.root.rglob("*") if path.is_file()}
+
+
+@pytest.fixture
+def project(tmp_path: Path) -> Project:
+    return Project(tmp_path)
+
+
+DAY = date(2026, 12, 1)
+
+
+def test_second_run_changes_nothing_and_fetches_no_details(project: Project) -> None:
+    project.publish(run(1, "failure"), [job(1, "failure", [("Test", "failure")])])
+    project.publish(run(2, "success", updated_at="2026-12-01T12:00:00Z"))
+    project.publish(run(1, "failure", id=6, head_sha="def"), [job(2, "failure", [])])
+    project.ingest(DAY)
+    before = project.files()
+
+    assert project.attempts(DAY) == [(5, 1, "failure"), (5, 2, "success"), (6, 1, "failure")]
+    assert [row["job_id"] for row in project.store.read_day(JOBS, REPO, DAY)] == [1, 2]
+    assert project.ingest(DAY) == []
+    assert project.files() == before
+
+
+def test_next_run_searches_only_from_the_lookback(project: Project) -> None:
+    project.ingest(DAY)
+    assert project.github.searches == ["2026-11-01T00:00:00Z..2026-12-01T23:59:59Z"]
+
+    project.ingest(DAY + timedelta(days=1))
+
+    assert project.github.searches == ["2026-11-21T00:00:00Z..2026-12-02T23:59:59Z"]
+    assert project.store.read_cursor(REPO) == DAY + timedelta(days=1)
+
+
+def test_stopping_during_the_lookback_does_not_move_the_cursor_back(project: Project) -> None:
+    project.publish(run())
+    project.ingest(DAY)
+
+    changed = run(updated_at="2026-12-02T00:00:00Z", head_sha="gone")
+    project.publish(changed)
+    project.github.replies["/commits/gone"] = httpx.Response(401, json={"message": "Bad"})
+    with pytest.raises(GitHubError):
+        project.ingest(DAY + timedelta(days=1))
+
+    assert project.store.read_cursor(REPO) == DAY
+
+
+def test_run_in_progress_is_updated_when_it_completes(project: Project) -> None:
+    project.publish(run(1, None))
+    project.ingest(DAY)
+    assert project.attempts(DAY) == [(5, 1, None)]
+
+    project.publish(run(1, "failure", updated_at="2026-12-02T01:00:00Z"), [job(1, "failure", [])])
+    project.ingest(DAY + timedelta(days=1))
+
+    assert project.attempts(DAY) == [(5, 1, "failure")]
+    assert len(project.store.read_day(JOBS, REPO, DAY)) == 1
+
+
+def test_late_rerun_is_added_next_to_the_first_attempt(project: Project) -> None:
+    project.publish(run(1, "failure"), [job(1, "failure", [])])
+    project.ingest(DAY)
+
+    project.publish(run(2, "success", updated_at="2026-12-09T12:00:00Z"))
+    requests = project.ingest(date(2026, 12, 9))
+
+    assert project.attempts(DAY) == [(5, 1, "failure"), (5, 2, "success")]
+    assert requests == []
+
+
+def test_attempt_saved_in_progress_is_fetched_again_after_a_rerun(project: Project) -> None:
+    project.publish(run(1, None))
+    project.ingest(DAY)
+
+    project.publish(run(1, "failure"), [job(1, "failure", [])])
+    project.publish(run(2, "success", updated_at="2026-12-02T12:00:00Z"))
+    project.ingest(DAY + timedelta(days=1))
+
+    assert project.attempts(DAY) == [(5, 1, "failure"), (5, 2, "success")]
+
+
+def test_runs_removed_from_github_are_kept(project: Project) -> None:
+    project.publish(run(1, "failure"), [job(1, "failure", [])])
+    project.ingest(DAY)
+    before = project.files()
+
+    project.github.runs.clear()
+    project.ingest(DAY)
+
+    assert project.files() == before
+
+
+def test_shared_commit_is_fetched_once(project: Project) -> None:
+    project.publish(run())
+    project.publish(run(id=6, created_at="2026-12-02T10:00:00Z"))
+
+    assert project.ingest(date(2026, 12, 2)) == ["/commits/abc"]
+
+
+@pytest.mark.parametrize("crash_after", range(9))
+def test_stopping_anywhere_and_restarting_loses_nothing(
+    crash_after: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Stop before each file write in turn, then compare with a run that never stopped."""
+    projects = [Project(tmp_path / name) for name in ("stopped", "complete")]
+    for project in projects:
+        for day in (1, 2):
+            created = f"2026-12-0{day}T10:00:00Z"
+            new = run(1, "failure", id=day, head_sha=f"sha{day}", created_at=created)
+            project.publish(new, [job(day, "failure", [])])
+        project.config = IngestionConfig(tmp_path, DAY, lookback_days=0, parallel_repositories=1)
+    stopped, complete = projects
+
+    writes = 0
+    replace = Path.replace
+
+    def crash(source: Path, target: Path) -> Path:
+        nonlocal writes
+        if writes == crash_after:
+            raise KeyboardInterrupt
+        writes += 1
+        return replace(source, target)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "replace", crash)
+        if crash_after < 8:
+            with pytest.raises(KeyboardInterrupt):
+                stopped.ingest(date(2026, 12, 2))
+        else:
+            stopped.ingest(date(2026, 12, 2))
+            assert writes == 8
+
+    stopped.ingest(date(2026, 12, 2))
+    complete.ingest(date(2026, 12, 2))
+
+    def contents(project: Project) -> dict[str, bytes]:
+        files = {
+            str(path.relative_to(project.root)): data for path, data in project.files().items()
+        }
+        return {name: data for name, data in files.items() if not name.endswith(".tmp")}
+
+    assert contents(stopped) == contents(complete)
+
+
+def test_one_failing_repository_does_not_stop_the_others(project: Project) -> None:
+    project.publish(run())
+    repositories = [Repository(name, "Python", (WORKFLOW,)) for name in ("octo/broken", REPO)]
+
+    failed = ingest_all(
+        project.github.client, project.store, repositories, project.config, last_day=DAY
+    )
+
+    assert failed == ["octo/broken"]
+    assert project.attempts(DAY) == [(5, 1, "success")]
+    assert project.store.read_cursor("octo/broken") is None
