@@ -34,7 +34,7 @@ Option 1. Deciding when to wait and when to fail is the main work in this issue,
 rules in code I can test and explain.
 
 The rules:
-- **Requests** go out one at a time.
+- **Requests** go out one at a time per client. (Changed by 0014: ingestion runs several clients.)
 - **Pagination** follows `Link: rel="next"` until there is none. If any page fails, the whole call
   fails. Partial results are never returned as if they were complete.
 - **Quota**: when the remaining quota reaches a reserve, wait until the reset time.
