@@ -35,6 +35,7 @@ class FakeGitHub:
         self.hidden_runs = 0
         self.delete_after_search: tuple[int, int] | None = None
         self.replies: dict[str, Any] = {}
+        self.max_page_size = 100
         self.paths: list[str] = []
 
     def client(self) -> GitHubClient:
@@ -50,6 +51,8 @@ class FakeGitHub:
         if "created" not in params:
             path = request.url.path.removeprefix(f"/repos/{REPO}")
             self.paths.append(path)
+            if int(params.get("per_page", "0")) > self.max_page_size:
+                return httpx.Response(400, json={"message": "Page too large"})
             reply = self.replies.get(path, httpx.Response(404, json={"message": "Not Found"}))
             return reply if isinstance(reply, httpx.Response) else httpx.Response(200, json=reply)
         self.searches.append(params["created"])
@@ -195,6 +198,52 @@ def test_failed_run_gets_its_jobs_and_failed_steps(tmp_path: Path) -> None:
     store.write_day(JOBS, REPO, START.date(), jobs)
     assert store.read_day(RUNS, REPO, START.date()) == [row]
     assert store.read_day(JOBS, REPO, START.date()) == jobs
+
+
+def test_deleted_run_is_saved_without_job_details(tmp_path: Path) -> None:
+    """laravel/framework stopped on this: GitHub deleted a run after it was listed."""
+    github = FakeGitHub()
+
+    row, jobs = fetch_run(github.client(), REPO, WORKFLOW, run(1, "failure"))
+
+    assert (row["conclusion"], row["job_count"], jobs) == ("failure", None, [])
+    RawStore(tmp_path).write_day(RUNS, REPO, START.date(), [row])
+
+
+def test_deleted_earlier_attempt_is_skipped() -> None:
+    """tauri-apps/tauri stopped on this."""
+    github = FakeGitHub()
+    github.replies["/actions/runs/5/attempts/2"] = run(2, "failure")
+
+    attempts = fetch_earlier_attempts(github.client(), REPO, run(3, "success"))
+
+    assert [attempt["run_attempt"] for attempt in attempts] == [2]
+
+
+@pytest.mark.parametrize("path", ["/actions/runs/5/attempts/1", "/actions/runs/5/attempts/2/jobs"])
+def test_other_errors_for_a_run_are_raised(path: str) -> None:
+    github = FakeGitHub()
+    github.replies = {
+        "/actions/runs/5/attempts/1": run(1, "cancelled"),
+        path: httpx.Response(401, json={"message": "Bad credentials"}),
+    }
+    latest = run(2, "failure")
+
+    with pytest.raises(GitHubError, match="Bad credentials"):
+        fetch_earlier_attempts(github.client(), REPO, latest)
+        fetch_run(github.client(), REPO, WORKFLOW, latest)
+
+
+def test_jobs_are_requested_in_small_pages() -> None:
+    """pydantic/pydantic stopped on this: 71 jobs on one page made GitHub answer 502."""
+    github = FakeGitHub()
+    github.max_page_size = 30
+    path = "/actions/runs/5/attempts/1/jobs"
+    github.replies[path] = {"jobs": [job(1, "failure", [])]}
+
+    row, _ = fetch_run(github.client(), REPO, WORKFLOW, run(1, "failure"))
+
+    assert row["job_count"] == 1
 
 
 def test_failed_run_that_never_ran_has_zero_jobs() -> None:

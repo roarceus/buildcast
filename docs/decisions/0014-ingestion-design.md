@@ -58,6 +58,8 @@ The rules:
   days before it, to catch late reruns.
 - **Concurrency**: four repositories at once, each with its own client sending one request at a
   time. This replaces the "one at a time" rule in 0013.
+- **Deleted runs**: GitHub can delete an old run after it was listed. The run is saved with what the
+  list says and an unknown job count. Earlier attempts that are gone are skipped.
 - **Missing commits**: if GitHub no longer has a commit, it is saved as unavailable. Other errors
   stop that repository, and the command exits with an error after the others finish.
 - **Personal data**: no names, emails or commit messages. The person who started a run is stored

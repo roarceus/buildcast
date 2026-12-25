@@ -20,6 +20,9 @@ logger = logging.getLogger(__name__)
 _PAGE_SIZE = 100
 _MAX_SEARCH_RESULTS = 1000
 
+# GitHub answers 502 when a page of jobs gets too large. A run with 71 jobs failed at 100 per page.
+_JOBS_PAGE_SIZE = 30
+
 _ONE_SECOND = timedelta(seconds=1)
 _ONE_DAY = timedelta(days=1)
 
@@ -45,8 +48,9 @@ _LISTING_ATTEMPTS = 3
 # Conclusions that need job details. Jobs of other runs are not fetched (ADR 0014).
 _FAILED = frozenset({"failure", "timed_out"})
 
+_NOT_FOUND = 404
 # GitHub answers 422 for a commit it doesn't have. 404 is handled the same way.
-_COMMIT_MISSING = frozenset({404, 422})
+_COMMIT_MISSING = frozenset({_NOT_FOUND, 422})
 
 
 def list_runs(
@@ -92,13 +96,20 @@ def fetch_earlier_attempts(
 ) -> list[dict[str, Any]]:
     """Fetch the attempts before the one in `run`, because a run list shows only the latest.
 
-    Attempts whose number is in `skip` are left out.
+    Attempts whose number is in `skip` are left out, and so are attempts GitHub has deleted.
     """
-    return [
-        client.get(f"/repos/{repo}/actions/runs/{run['id']}/attempts/{attempt}").data
-        for attempt in range(1, run["run_attempt"])
-        if attempt not in skip
-    ]
+    attempts = []
+    for attempt in range(1, run["run_attempt"]):
+        if attempt in skip:
+            continue
+        path = f"/repos/{repo}/actions/runs/{run['id']}/attempts/{attempt}"
+        try:
+            attempts.append(client.get(path).data)
+        except GitHubError as error:
+            if error.status != _NOT_FOUND:
+                raise
+            logger.warning("%s run %d attempt %d was deleted", repo, run["id"], attempt)
+    return attempts
 
 
 def fetch_run(
@@ -279,9 +290,16 @@ def _trim_run(run: dict[str, Any]) -> dict[str, Any]:
     return {name: run[name] for name in _RUN_FIELDS} | entities
 
 
-def _fetch_jobs(client: GitHubClient, repo: str, run: dict[str, Any]) -> list[Row]:
+def _fetch_jobs(client: GitHubClient, repo: str, run: dict[str, Any]) -> list[Row] | None:
+    """Fetch the jobs of one attempt, or None if GitHub deleted the run after it was listed."""
     path = f"/repos/{repo}/actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs"
-    pages = client.get_all_pages(path, {"per_page": _PAGE_SIZE})
+    try:
+        pages = client.get_all_pages(path, {"per_page": _JOBS_PAGE_SIZE})
+    except GitHubError as error:
+        if error.status != _NOT_FOUND:
+            raise
+        logger.warning("%s run %d was deleted, its jobs are unknown", repo, run["id"])
+        return None
     return [
         {
             "job_id": job["id"],

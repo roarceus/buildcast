@@ -50,7 +50,8 @@ RUNS = Table(
             pa.field("created_at", _TIME, nullable=False),
             pa.field("run_started_at", _TIME),
             pa.field("updated_at", _TIME),
-            # Only fetched for failed attempts, null otherwise. Zero means nothing ever ran.
+            # Only fetched for failed attempts. Zero means nothing ever ran. Null means not fetched,
+            # or unknown because GitHub deleted the run first.
             pa.field("job_count", pa.int32()),
         ]
     ),
