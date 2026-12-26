@@ -2,27 +2,18 @@
 # Selection rules, measurements and rejected candidates: docs/decisions/0012-repository-selection.md
 # ci_workflows: files in .github/workflows/ that run the repository's main test suite.
 repositories:
-  - name: dotnet/BenchmarkDotNet
-    language: C#
-    ci_workflows: [run-tests.yaml]
   - name: MudBlazor/MudBlazor
     language: C#
     ci_workflows: [build-test-mudblazor.yml]
-  - name: fmtlib/fmt
+  - name: yhirose/cpp-httplib
     language: C++
-    ci_workflows: [linux.yml, macos.yml, windows.yml]
+    ci_workflows: [test.yaml, test_no_exceptions.yaml]
   - name: elixir-lang/elixir
     language: Elixir
     ci_workflows: [ci.yml]
-  - name: cli/cli
-    language: Go
-    ci_workflows: [go.yml]
   - name: gohugoio/hugo
     language: Go
     ci_workflows: [test.yml]
-  - name: helm/helm
-    language: Go
-    ci_workflows: [build-test.yml]
   - name: traefik/traefik
     language: Go
     ci_workflows: [test-unit.yaml, test-integration.yaml]
@@ -47,12 +38,6 @@ repositories:
   - name: aio-libs/aiohttp
     language: Python
     ci_workflows: [ci-cd.yml]
-  - name: psf/black
-    language: Python
-    ci_workflows: [test.yml]
-  - name: pydantic/pydantic
-    language: Python
-    ci_workflows: [ci.yml]
   - name: pytest-dev/pytest
     language: Python
     ci_workflows: [test.yml]
@@ -62,9 +47,6 @@ repositories:
   - name: puma/puma
     language: Ruby
     ci_workflows: [tests.yml, test_bsd.yml]
-  - name: rubocop/rubocop
-    language: Ruby
-    ci_workflows: [rubocop.yml]
   - name: diesel-rs/diesel
     language: Rust
     ci_workflows: [ci.yml]
@@ -80,9 +62,6 @@ repositories:
   - name: tauri-apps/tauri
     language: Rust
     ci_workflows: [test-core.yml]
-  - name: tokio-rs/tokio
-    language: Rust
-    ci_workflows: [ci.yml]
   - name: scala/scala3
     language: Scala
     ci_workflows: [ci.yaml]
