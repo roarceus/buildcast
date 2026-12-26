@@ -53,7 +53,7 @@ Each choice and the alternatives it beat are recorded in `docs/decisions/`.
 
 | Concern | Choice | ADR |
 |---|---|---|
-| Data | GitHub REST API (own client on httpx) → Parquet, DuckDB for queries, pandera for validation | [0002](docs/decisions/0002-data-storage.md), [0003](docs/decisions/0003-data-validation.md), [0013](docs/decisions/0013-github-api-client.md), [0014](docs/decisions/0014-ingestion-design.md) |
+| Data | GitHub REST API (own client on httpx) → Parquet, DuckDB for queries, pandera for validation | [0002](docs/decisions/0002-data-storage.md), [0003](docs/decisions/0003-data-validation.md), [0013](docs/decisions/0013-github-api-client.md), [0014](docs/decisions/0014-ingestion-design.md), [0015](docs/decisions/0015-label-definition.md) |
 | Versioning | git + DVC (local remote, GCS in M7) | [0004](docs/decisions/0004-data-versioning.md) |
 | Training | scikit-learn, XGBoost; MLflow tracking + model registry | [0005](docs/decisions/0005-training-libraries.md), [0001](docs/decisions/0001-experiment-tracking.md) |
 | Orchestration | Prefect | [0006](docs/decisions/0006-orchestration.md) |
