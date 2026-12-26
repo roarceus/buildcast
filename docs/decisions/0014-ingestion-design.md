@@ -17,8 +17,12 @@ at a time, 1.4 with four at once and 2.7 with eight. The quota allows 1.39 per s
 
 A `failure` conclusion does not always mean that something ran. In a random sample of 300 recent
 failed runs, 10 per repository, 92 had no jobs at all. All 92 were pull request runs and 79 came
-from forks. They may be runs that never got approval to start, but that is not confirmed. Labels
-(1.4) need the job count to tell them apart.
+from forks. Labels (1.4) need the job count to tell them apart.
+
+Added after the backfill (2026-12-25): 4,267 of the 14,142 failed attempts from August to December
+have no jobs, against 56 of 7,491 from April to July. Some are runs that nobody approved: four
+runs in `helm/helm` and `meta/docusaurus` changed from `action_required` to `failure` exactly 30 days
+after they were created, without running a job.
 
 ## Options considered
 **How to save**
