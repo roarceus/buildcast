@@ -29,8 +29,9 @@ repositories change, automatically and safely.
   never becomes a silent gap. `make ingest` (`src/buildcast/ingest.py`, ADR 0014) starts 31
   days before each repo's cursor to catch late reruns, and can be stopped and restarted.
   Raw data as Parquet partitioned by repo/date; snapshots versioned with DVC.
-- **Labels**: `failure` vs `success`; cancelled/skipped/startup_failure excluded; runs that
-  failed then passed on rerun flagged as likely flaky (see ADR when written).
+- **Labels**: one per run, from the first attempt that passed or failed after running a job
+  (`src/buildcast/labels.py`, ADR 0015). Runs without such an attempt are excluded, with the
+  reason. Runs that failed and then passed on a rerun are flagged as likely flaky.
 - **Features**: computed only from information available at run start (changed files,
   paths touched, commit size, author/workflow/branch recent failure rates, time). One code
   path for offline and online features.
