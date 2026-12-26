@@ -1,4 +1,4 @@
-.PHONY: check test fmt
+.PHONY: check test fmt ingest
 
 check:
 	uv run ruff check .
@@ -13,3 +13,7 @@ test:
 fmt:
 	uv run ruff format .
 	uv run ruff check --fix .
+
+# Needs GITHUB_TOKEN in .env. Safe to stop and start again.
+ingest:
+	uv run --env-file .env python -m buildcast.ingest

@@ -130,9 +130,10 @@ def test_gives_up_after_max_attempts(failure: Callable[[], Reply]) -> None:
 def test_other_errors_are_not_retried(response: Callable[[], httpx.Response]) -> None:
     github = FakeGitHub(response())
 
-    with pytest.raises(GitHubError):
+    with pytest.raises(GitHubError) as error:
         github.client.get("/x")
 
+    assert error.value.status in (301, 401, 403, 404)
     assert len(github.requests) == 1
     assert github.waits == []
 

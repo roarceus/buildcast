@@ -7,11 +7,13 @@ license = "MIT"
 requires-python = "==3.12.*"
 dependencies = [
     "httpx>=0.29.0",
+    "pyarrow>=27.0.0",
     "pyyaml>=6.0.5",
 ]
 
 [dependency-groups]
 dev = [
+    "duckdb>=2.0.1",
     "mypy",
     "pre-commit",
     "pytest",
@@ -33,6 +35,11 @@ select = ["E", "W", "F", "I", "B", "UP"]
 [tool.mypy]
 strict = true
 files = ["src", "tests"]
+
+# pyarrow ships no type hints.
+[[tool.mypy.overrides]]
+module = "pyarrow.*"
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
