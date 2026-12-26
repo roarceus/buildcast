@@ -1,8 +1,8 @@
 # 0012: Repository selection: measured criteria across languages
 
 - Status: accepted
-- Date: 2026-12-23
-- Issue: #7
+- Date: 2026-12-23, repository list revised 2026-12-26
+- Issue: #7, revised in #17
 
 ## Context
 Every later result depends on which repositories the training data comes from. The set needs
@@ -33,7 +33,7 @@ Two facts about the API shaped the rules:
 
 ## Decision
 Option 2, with 30 repositories in `configs/repos.yaml`. The thresholds were fixed before
-measuring candidates.
+measuring candidates. The recount below reduced the set to 23. The thresholds did not change.
 
 Each repository must:
 - be public, not archived, not a fork, and licensed under MIT, Apache-2.0 or BSD
@@ -120,6 +120,86 @@ attempts of rerun runs raise it and are not counted here.
 Other candidates were dropped earlier on license, on fewer than 200 failures or on more than
 10,000 runs.
 
+## Recount after ingestion (2026-12-26)
+The measurements above counted every `failure`. After ingestion (0014), about 20% of failed
+attempts turned out to have run no job. I counted again with the label definition (0015): one label
+per run, from the first attempt that passed or failed after running a job.
+
+Eight repositories no longer meet a rule and leave the set:
+
+| Repository | Failed runs | Failure share | Rule |
+|---|---|---|---|
+| `cli/cli` | 69 | 2.9% | at least 200 failed |
+| `helm/helm` | 128 | 6.0% | at least 200 failed |
+| `fmtlib/fmt` | 163 | 5.7% | at least 200 failed |
+| `rubocop/rubocop` | 189 | 5.9% | at least 200 failed |
+| `psf/black` | 192 | 12.9% | at least 200 failed |
+| `pydantic/pydantic` | 846 | 30.3% | at most 30% |
+| `dotnet/BenchmarkDotNet` | 260 | 31.2% | at most 30% |
+| `tokio-rs/tokio` | 771 | 33.9% | at most 30% |
+
+I kept the thresholds, although three of these miss by a few points. Changing a limit after seeing
+which repositories it removes would make the rule meaningless.
+
+I considered three ways to continue:
+1. **Only the 22 that pass**: no new downloads, but no C++ project.
+2. **Replace all eight**: more variety, but a long search and a shorter history for the new ones.
+   It is not known yet whether more repositories improve the model.
+3. **The 22, plus a C++ project if one passes**: keeps the language for little work.
+
+I chose the third. Of 26 C++ candidates, `yhirose/cpp-httplib` (MIT) is the only one that passed.
+Those that came close: `nlohmann/json` (13,469 runs), `uxlfoundation/oneTBB` (32% failure share),
+`google/benchmark` (few of its failures ran a job) and `meta/folly` (no runs before September).
+`simdjson/simdjson` and `microsoft/onnxruntime` were not measured, because they have about 50
+workflows each.
+
+The set, for runs created up to 2026-12-25:
+
+| Repository | Language | Runs | Failed | Failure share |
+|---|---|---|---|---|
+| `MudBlazor/MudBlazor` | C# | 4,206 | 297 | 7.5% |
+| `yhirose/cpp-httplib` | C++ | 2,280 | 252 | 13.8% |
+| `elixir-lang/elixir` | Elixir | 2,179 | 354 | 17.7% |
+| `gohugoio/hugo` | Go | 1,783 | 397 | 23.8% |
+| `traefik/traefik` | Go | 7,221 | 677 | 11.3% |
+| `spring-projects/spring-boot` | Java | 5,586 | 810 | 16.9% |
+| `eslint/eslint` | JavaScript | 2,037 | 243 | 12.0% |
+| `mui/material-ui` | JavaScript | 8,087 | 571 | 7.1% |
+| `detekt/detekt` | Kotlin | 2,053 | 427 | 20.8% |
+| `composer/composer` | PHP | 1,607 | 224 | 15.8% |
+| `laravel/framework` | PHP | 7,459 | 1,536 | 20.7% |
+| `aio-libs/aiohttp` | Python | 6,929 | 1,326 | 26.0% |
+| `pytest-dev/pytest` | Python | 3,869 | 349 | 11.9% |
+| `scikit-learn/scikit-learn` | Python | 7,363 | 1,465 | 24.6% |
+| `puma/puma` | Ruby | 1,867 | 317 | 21.3% |
+| `diesel-rs/diesel` | Rust | 2,092 | 495 | 28.4% |
+| `nushell/nushell` | Rust | 6,306 | 845 | 16.4% |
+| `rust-lang/rust-clippy` | Rust | 5,007 | 924 | 19.9% |
+| `sharkdp/bat` | Rust | 1,685 | 281 | 18.1% |
+| `tauri-apps/tauri` | Rust | 5,002 | 485 | 15.3% |
+| `scala/scala3` | Scala | 6,245 | 574 | 10.5% |
+| `meta/docusaurus` | TypeScript | 4,888 | 406 | 10.4% |
+| `vuejs/core` | TypeScript | 7,402 | 1,164 | 17.4% |
+
+| Set rule | Limit | Measured |
+|---|---|---|
+| Repositories | none | 23 |
+| Languages | at least 5 | 13 |
+| Largest language share | 30% | 22% (Rust, 5 of 23) |
+| Repositories per organization | 2 | 1 |
+| Under 5,000 runs | at least a third | 12 of 23 |
+
+In total: 103,153 runs, of which 89,006 have a label and 14,419 failed (16.2%).
+
+- `yhirose/cpp-httplib` runs its test suite in two workflows, with and without C++ exceptions. Of
+  177 commits where at least one of them failed, both failed for 45. Its 252 failures are therefore
+  slightly less independent than the count suggests. One project is also too little to say anything
+  about C++ in general.
+- Raw data of the eight repositories stays on disk but is no longer updated. Code that reads raw
+  data has to select the repositories in `configs/repos.yaml`.
+- Add repositories if the score still rises with the number of repositories, or if the model does
+  badly on repositories it has not seen.
+
 ## Consequences
 - Easier: every repository has enough failures for a per-repository breakdown (2.5), and
   ingestion (1.3) has a fixed list of repositories and workflows.
@@ -131,7 +211,7 @@ Other candidates were dropped earlier on license, on fewer than 200 failures or 
   per repository.
 - The window is about 8.5 months, which limits the decay backtest (3.6). If old runs disappear
   over time, ingestion should start soon and keep its own snapshots.
-- Repository names, workflow files and failure rates change. `rubocop/rubocop` (206 failed runs)
+- Repository names, workflow files and failure rates change. `composer/composer` (224 failed runs)
   is the closest to the minimum.
 - Revisit if: a repository is renamed, archived or replaces its main workflow, the model does
   badly on repositories outside the set, or the backfill takes far longer than estimated.
