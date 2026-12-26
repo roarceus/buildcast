@@ -1,0 +1,39 @@
+schema: '2.0'
+stages:
+  ingest:
+    cmd: make ingest
+    deps:
+    - path: configs/github.yaml
+      hash: md5
+      md5: 401d94743d7af7046dd21e01a0ca46d1
+      size: 614
+    - path: configs/ingestion.yaml
+      hash: md5
+      md5: caa168b0d9ea0993b1c6141ebb213a91
+      size: 410
+    - path: configs/repos.yaml
+      hash: md5
+      md5: eba2647299fc137e781d4e2f2e3d2f6d
+      size: 2209
+    - path: src/buildcast/config.py
+      hash: md5
+      md5: b8964d4145df5998c15385411dedf6f5
+      size: 1101
+    - path: src/buildcast/github.py
+      hash: md5
+      md5: fe75a3994ff45e072c9502c94fbdab19
+      size: 8746
+    - path: src/buildcast/ingest.py
+      hash: md5
+      md5: 7a0a871aeda6089d7621f4ffc682fbd5
+      size: 12852
+    - path: src/buildcast/storage.py
+      hash: md5
+      md5: dc90ae24bf8b766eadb948856b44ffea
+      size: 6632
+    outs:
+    - path: data/raw
+      hash: md5
+      md5: 92b7ddf74deb4dc3bd7b23eae8f5a7cf.dir
+      size: 116611360
+      nfiles: 18618
