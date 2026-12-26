@@ -28,7 +28,8 @@ repositories change, automatically and safely.
   (`src/buildcast/github.py`, ADR 0013) returns complete data or raises, so a failed page
   never becomes a silent gap. `make ingest` (`src/buildcast/ingest.py`, ADR 0014) starts 31
   days before each repo's cursor to catch late reruns, and can be stopped and restarted.
-  Raw data as Parquet partitioned by repo/date; snapshots versioned with DVC.
+  Raw data as Parquet partitioned by repo/date. `dvc.yaml` runs ingestion as a stage and
+  `dvc.lock` ties each commit to one version of the data (ADR 0004).
 - **Labels**: one per run, from the first attempt that passed or failed after running a job
   (`src/buildcast/labels.py`, ADR 0015). Runs without such an attempt are excluded, with the
   reason. Runs that failed and then passed on a rerun are flagged as likely flaky.
