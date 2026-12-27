@@ -1,13 +1,35 @@
 """Labels: did a run fail, and was the failure likely flaky? The rules are in ADR 0015.
 
 Everything here is known only after a run ends, so none of it can be a feature of that run.
+`python -m buildcast.labels` writes one row per run of the repositories in `configs/repos.yaml`.
 """
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections import defaultdict
+from collections.abc import Iterable, Sequence
+from dataclasses import asdict, dataclass
 from enum import StrEnum
+from pathlib import Path
 
-from buildcast.storage import Row
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+from buildcast.config import IngestionConfig, load_repositories
+from buildcast.storage import RUNS, RawStore, Row
+
+LABELS_PATH = Path("data/processed/labels.parquet")
+
+LABELS_SCHEMA = pa.schema(
+    [
+        pa.field("repo", pa.string(), nullable=False),
+        pa.field("run_id", pa.int64(), nullable=False),
+        pa.field("created_at", pa.timestamp("ms", tz="UTC"), nullable=False),
+        # Null if the run has no label. `no_label` then says why.
+        pa.field("failed", pa.bool_()),
+        pa.field("labeled_attempt", pa.int32()),
+        pa.field("likely_flaky", pa.bool_(), nullable=False),
+        pa.field("no_label", pa.string()),
+    ]
+)
 
 _COMPLETED = "completed"
 _PASSED = "success"
@@ -74,6 +96,30 @@ def label_run(attempts: Sequence[Row]) -> RunLabel:
     return RunLabel(None, None, likely_flaky=False, no_label=last)
 
 
+def label_table(store: RawStore, repos: Iterable[str]) -> pa.Table:
+    """Label every run of these repositories, sorted by repository and run ID."""
+    rows = []
+    for repo in sorted(repos):
+        runs = defaultdict(list)
+        for row in store.read_repository(RUNS, repo).to_pylist():
+            runs[row["run_id"]].append(row)
+        for run_id, attempts in sorted(runs.items()):
+            created_at = attempts[0]["created_at"]
+            label = asdict(label_run(attempts))
+            rows.append({"repo": repo, "run_id": run_id, "created_at": created_at, **label})
+    return pa.Table.from_pylist(rows, schema=LABELS_SCHEMA)
+
+
+def main() -> None:
+    """Write the labels of all configured repositories to `LABELS_PATH`."""
+    store = RawStore(IngestionConfig.from_yaml(Path("configs/ingestion.yaml")).data_dir)
+    repositories = load_repositories(Path("configs/repos.yaml"))
+    labels = label_table(store, [repository.name for repository in repositories])
+    LABELS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    pq.write_table(labels, LABELS_PATH)
+    print(f"{LABELS_PATH}: {labels.num_rows} runs from {len(repositories)} repositories")
+
+
 def _result(row: Row) -> bool | NoLabel:
     """Return True if the attempt failed, False if it passed, or why it has no real result."""
     if row["status"] != _COMPLETED:
@@ -88,3 +134,7 @@ def _result(row: Row) -> bool | NoLabel:
     if conclusion in _NO_RESULT:
         return NoLabel(conclusion)
     raise ValueError(f"run {row['run_id']}: no label rule for conclusion {conclusion!r}")
+
+
+if __name__ == "__main__":
+    main()

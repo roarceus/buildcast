@@ -120,6 +120,15 @@ class RawStore:
         rows: list[Row] = pq.ParquetFile(path).read().to_pylist()
         return rows
 
+    def read_repository(self, table: Table, repo: str) -> pa.Table:
+        """Return all saved rows of one repository, in order of day. Without files, no rows.
+
+        Columns keep the types they have on disk, so that checks can see a wrong one.
+        """
+        folder = self._root / table.name / _repo_folder(repo)
+        parts = [pq.ParquetFile(path).read() for path in sorted(folder.glob("*/data.parquet"))]
+        return pa.concat_tables(parts) if parts else table.schema.empty_table()
+
     def write_day(self, table: Table, repo: str, day: date, rows: Sequence[Row]) -> None:
         """Replace one day with these rows, sorted by key so equal data gives equal files.
 

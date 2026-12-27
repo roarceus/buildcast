@@ -105,3 +105,13 @@ def test_cursor_is_kept_per_repository(tmp_path: Path) -> None:
 
     assert store.read_cursor(REPO) == DAY
     assert store.read_cursor("psf/black") is None
+
+
+def test_repository_is_read_across_days(tmp_path: Path) -> None:
+    store = RawStore(tmp_path)
+    store.write_day(COMMITS, REPO, date(2026, 12, 16), [commit("b")])
+    store.write_day(COMMITS, REPO, DAY, [commit("a")])
+    store.write_day(COMMITS, "other/repo", DAY, [commit("c")])
+
+    assert store.read_repository(COMMITS, REPO)["sha"].to_pylist() == ["a", "b"]
+    assert store.read_repository(COMMITS, "no/files").num_rows == 0

@@ -1,10 +1,13 @@
 """Tests for the label rules in ADR 0015."""
 
+from datetime import UTC, date, datetime
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-from buildcast.labels import NoLabel, RunLabel, label_run
+from buildcast.labels import NoLabel, RunLabel, label_run, label_table
+from buildcast.storage import RUNS, RawStore, Row
 
 PASSED = RunLabel(failed=False, labeled_attempt=1, likely_flaky=False, no_label=None)
 FAILED = RunLabel(failed=True, labeled_attempt=1, likely_flaky=False, no_label=None)
@@ -125,3 +128,56 @@ def test_rows_of_other_runs_are_an_error() -> None:
         label_run([first, {**second, "run_id": 6}])
     with pytest.raises(ValueError, match="exactly one run"):
         label_run([])
+
+
+def raw_run(run_id: int, attempt: int, conclusion: str, created_at: datetime) -> Row:
+    return {
+        "run_id": run_id,
+        "run_attempt": attempt,
+        "run_number": run_id,
+        "workflow_file": "ci.yml",
+        "event": "push",
+        "status": "completed",
+        "conclusion": conclusion,
+        "head_branch": "main",
+        "head_sha": "a" * 40,
+        "head_repository_id": 1,
+        "actor_id": 2,
+        "triggering_actor_id": 2,
+        "created_at": created_at,
+        "run_started_at": created_at,
+        "updated_at": created_at,
+        "job_count": 3 if conclusion == "failure" else None,
+    }
+
+
+def test_label_table_has_one_row_per_run_of_the_given_repositories(tmp_path: Path) -> None:
+    store = RawStore(tmp_path)
+    monday, tuesday = datetime(2026, 12, 14, 9, tzinfo=UTC), datetime(2026, 12, 15, 9, tzinfo=UTC)
+    failed_then_passed = [raw_run(1, 1, "failure", monday), raw_run(1, 2, "success", monday)]
+    store.write_day(RUNS, "a/used", date(2026, 12, 14), failed_then_passed)
+    store.write_day(RUNS, "a/used", date(2026, 12, 15), [raw_run(2, 1, "cancelled", tuesday)])
+    store.write_day(RUNS, "b/dropped", date(2026, 12, 14), [raw_run(3, 1, "success", monday)])
+
+    table = label_table(store, ["a/used"])
+
+    assert table.to_pylist() == [
+        {
+            "repo": "a/used",
+            "run_id": 1,
+            "created_at": monday,
+            "failed": True,
+            "labeled_attempt": 1,
+            "likely_flaky": True,
+            "no_label": None,
+        },
+        {
+            "repo": "a/used",
+            "run_id": 2,
+            "created_at": tuesday,
+            "failed": None,
+            "labeled_attempt": None,
+            "likely_flaky": False,
+            "no_label": "cancelled",
+        },
+    ]
