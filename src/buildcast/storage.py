@@ -105,6 +105,18 @@ COMMITS = Table(
     ),
 )
 
+# End of the last job for passed runs whose `updated_at` can't be used (ADR 0014).
+FINISH_TIMES_PATH = Path("data/finish_times.parquet")
+FINISH_TIMES_SCHEMA = pa.schema(
+    [
+        pa.field("repo", pa.string(), nullable=False),
+        pa.field("run_id", pa.int64(), nullable=False),
+        pa.field("run_attempt", pa.int32(), nullable=False),
+        # Null if GitHub no longer has the run or its jobs.
+        pa.field("finished_at", _TIME),
+    ]
+)
+
 
 class RawStore:
     """Reads and writes raw tables and cursors under one directory."""

@@ -29,6 +29,7 @@ _ONE_DAY = timedelta(days=1)
 # The parts of a run that are used. A full run is about 12 KB, too much to keep for thousands.
 _RUN_FIELDS = (
     "id",
+    "node_id",
     "run_attempt",
     "run_number",
     "event",
@@ -116,7 +117,7 @@ def fetch_run(
     client: GitHubClient, repo: str, workflow: str, run: dict[str, Any]
 ) -> tuple[Row, list[Row]]:
     """Turn one attempt into a row of `runs`, and fetch its rows of `jobs` if it failed."""
-    jobs = _fetch_jobs(client, repo, run) if run["conclusion"] in _FAILED else None
+    jobs = fetch_jobs(client, repo, run) if run["conclusion"] in _FAILED else None
     row = {
         "run_id": run["id"],
         "run_attempt": run["run_attempt"],
@@ -290,7 +291,7 @@ def _trim_run(run: dict[str, Any]) -> dict[str, Any]:
     return {name: run[name] for name in _RUN_FIELDS} | entities
 
 
-def _fetch_jobs(client: GitHubClient, repo: str, run: dict[str, Any]) -> list[Row] | None:
+def fetch_jobs(client: GitHubClient, repo: str, run: dict[str, Any]) -> list[Row] | None:
     """Fetch the jobs of one attempt, or None if GitHub deleted the run after it was listed."""
     path = f"/repos/{repo}/actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs"
     try:

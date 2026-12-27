@@ -84,3 +84,54 @@ The backfill start date, lookback and number of repositories at once are set in 
 - A rerun that finishes more than 31 days after the run was created can be missed.
 - Revisit if: features need job data for passed runs, the history of changed rows is needed, or
   several machines have to write at once.
+
+## Finish times (added 2026-12-26, #22)
+A run may only use the results of runs that had finished when it started, so every labeled run
+needs a finish time. `updated_at` was meant to be that time, but GitHub changes it on old runs. For
+37,915 of the 74,892 labeled passed runs it is at least 90 days after the start. For all others it
+is at most 16 hours after the start. Failed runs have the end of their last job in the jobs table.
+
+**Where the missing times come from**
+1. **GraphQL API, 100 runs per request** (chosen)
+   - Pros: minutes instead of hours. In a test with 400 old runs from four repositories all had job
+     end times, and 20 of 20 matched the REST API.
+   - Cons: a second kind of request in the client.
+2. **REST jobs endpoint, one run per request**
+   - Pros: the client has it already.
+   - Cons: about 8 hours of quota.
+
+**Where they are stored**
+1. **A separate file, combined in `labels.parquet`** (chosen)
+   - Pros: the raw runs, which can't be downloaded again, are not rewritten.
+   - Cons: a finish time can come from three places.
+2. **A new column in the raw runs**
+   - Pros: one place.
+   - Cons: rewrites thousands of files for one column.
+3. **All jobs of passed runs**
+   - Pros: more data for later features.
+   - Cons: much larger, and nothing needs it yet.
+
+The rules:
+- `labels.parquet` gets a column `finished_at` for the attempt that gave the label:
+  - failed: the end of its last job
+  - passed: `updated_at`, if it is at most 35 days after the start. GitHub stops workflow runs
+    after 35 days, so a later date can't be a finish time.
+  - passed, with a later `updated_at`: the end of its last job from `data/finish_times.parquet`
+- A new pipeline stage, `finish_times`, runs between `ingest` and `label`. It asks GitHub only for
+  runs that need a time and don't have one, so normally it sends no requests.
+- A run that GitHub no longer has gets no finish time. The validation report counts these runs. In
+  the first download on 2026-12-26 these were 2,493 of the 37,915 runs, all started before
+  2026-04-27.
+- `validate` stops the pipeline if a finish time is before the start of the attempt or more than
+  35 days after it.
+- `finished_at` is known only after the run ends. It decides which runs count as history and must
+  never be a feature of the same run.
+
+**April is biased.** Only passed runs are missing finish times, because failed runs have their jobs
+saved. A passed run without a time can't count as history, so failures are overrepresented: 54% of
+the previous results of April runs are failures, against 21% with estimated times. From May on the
+two agree for 99.4% of runs. Runs that started before 2026-05-01 should not be used to train or
+test models that depend on earlier results.
+
+Revisit if features need job data for passed runs. Option 3 of the storage choice then replaces
+the file.

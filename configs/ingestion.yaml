@@ -6,3 +6,7 @@ backfill_start: 2026-04-01
 lookback_days: 31
 # Repositories fetched at the same time. Four roughly uses up the hourly quota.
 parallel_repositories: 4
+# GitHub stops workflow runs after 35 days. A later updated_at is not a finish time.
+max_run_days: 35
+# Runs per GraphQL request for finish times, 100 at most. Lower it if GitHub answers with timeouts.
+finish_time_batch: 100

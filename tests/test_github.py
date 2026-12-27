@@ -95,6 +95,15 @@ def test_unchanged_data_returns_not_modified() -> None:
     assert github.requests[1].headers["If-None-Match"] == first.etag
 
 
+def test_broken_body_with_status_200_is_retried() -> None:
+    """GitHub sent this once while 38,000 finish times were being fetched."""
+    broken = [httpx.Response(200, content=body) for body in (b"", b"<html>")]
+    github = FakeGitHub(*broken, reply(body={"data": {"x": 1}}))
+
+    assert github.client.graphql("{x}", {}) == {"x": 1}
+    assert len(github.waits) == 2
+
+
 @pytest.mark.parametrize("failure", [lambda: reply(502), lambda: httpx.ConnectError("down")])
 def test_retries_temporary_failures_with_growing_waits(failure: Callable[[], Reply]) -> None:
     github = FakeGitHub(failure(), failure(), failure(), reply(body={"ok": True}))
@@ -188,6 +197,61 @@ def test_exhausted_quota_waits_for_reset() -> None:
     github.client.get("/x")
 
     assert github.waits == [301]
+
+
+def test_graphql_returns_data_with_none_for_missing_objects() -> None:
+    github = FakeGitHub(recorded("graphql_missing_run.json"))
+
+    data = github.client.graphql("query($ids:[ID!]!){...}", {"ids": ["a", "b"]})
+
+    found, missing = data["nodes"]
+    assert found["databaseId"] == 26223805100 and missing is None
+    request = github.requests[0]
+    assert (request.method, request.url.path) == ("POST", "/graphql")
+    assert json.loads(request.content)["variables"] == {"ids": ["a", "b"]}
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"data": {"nodes": [None]}, "errors": [{"type": "FORBIDDEN", "message": "no"}]},
+        {"data": {"nodes": [None]}, "errors": [{"message": "Something went wrong"}]},
+        {"errors": [{"message": "Parse error"}]},
+        {"data": None},
+    ],
+)
+def test_graphql_errors_with_status_200_raise(body: dict[str, Any]) -> None:
+    github = FakeGitHub(reply(body=body))
+
+    with pytest.raises(GitHubError, match="GraphQL query failed"):
+        github.client.graphql("{x}", {})
+
+
+def test_graphql_rate_limit_with_status_200_waits_for_reset() -> None:
+    limited = reply(
+        body={"errors": [{"type": "RATE_LIMITED", "message": "API rate limit exceeded"}]},
+        X_RateLimit_Remaining="0",
+        X_RateLimit_Reset=str(NOW_EPOCH + 300),
+    )
+    github = FakeGitHub(limited, reply(body={"data": {"x": 1}}))
+
+    assert github.client.graphql("{x}", {}) == {"x": 1}
+    assert sum(github.waits) == 301
+
+
+def test_rest_and_graphql_quotas_are_separate() -> None:
+    at_reserve = reply(
+        X_RateLimit_Remaining=str(CONFIG.quota_reserve), X_RateLimit_Reset=str(NOW_EPOCH + 600)
+    )
+    graphql = reply(body={"data": {}}, X_RateLimit_Remaining="4000")
+    github = FakeGitHub(at_reserve, graphql, reply())
+
+    github.client.get("/a")
+    github.client.graphql("{x}", {})
+    assert github.waits == []
+
+    github.client.get("/b")
+    assert github.waits == [601]
 
 
 def test_token_is_not_sent_to_another_host() -> None:

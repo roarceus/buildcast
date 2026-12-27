@@ -47,6 +47,9 @@ The rules:
   be corrected.
 - **Conditional requests**: the caller passes a stored `ETag` and is told if nothing changed. The
   client does not store responses.
+- **GraphQL** (added by 0014 for finish times): read-only queries follow the same rules, with their
+  own quota. GitHub reports GraphQL errors with status 200. An object it doesn't have is returned
+  as missing, and any other error raises.
 - **Token**: read from `GITHUB_TOKEN`, sent only to `api.github.com`, and never logged.
 
 Timeouts, attempt limits, backoff times and the reserve are set in `configs/`.

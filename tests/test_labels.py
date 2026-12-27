@@ -1,13 +1,13 @@
 """Tests for the label rules in ADR 0015."""
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from buildcast.labels import NoLabel, RunLabel, label_run, label_table
-from buildcast.storage import RUNS, RawStore, Row
+from buildcast.labels import NoLabel, RunLabel, finish_time, label_run, label_table
+from buildcast.storage import JOBS, RUNS, RawStore, Row
 
 PASSED = RunLabel(failed=False, labeled_attempt=1, likely_flaky=False, no_label=None)
 FAILED = RunLabel(failed=True, labeled_attempt=1, likely_flaky=False, no_label=None)
@@ -151,6 +151,35 @@ def raw_run(run_id: int, attempt: int, conclusion: str, created_at: datetime) ->
     }
 
 
+def job(run_id: int, attempt: int, completed_at: datetime) -> Row:
+    ids = {"run_id": run_id, "run_attempt": attempt, "completed_at": completed_at}
+    return dict.fromkeys(JOBS.schema.names) | ids | {"name": "test"}
+
+
+STARTED = datetime(2026, 5, 1, 9, tzinfo=UTC)
+LATE = STARTED + timedelta(days=90)
+
+
+def passed_run(updated_at: datetime) -> list[Row]:
+    return [{**raw_run(1, 1, "success", STARTED), "updated_at": updated_at}]
+
+
+def test_passed_run_finished_when_it_was_updated_if_that_is_possible() -> None:
+    updated_at = STARTED + timedelta(days=35)
+
+    assert finish_time(passed_run(updated_at), PASSED, {}, {}, 35) == updated_at
+
+
+@pytest.mark.parametrize("fetched", [STARTED + timedelta(minutes=5), None])
+def test_passed_run_with_a_late_updated_at_uses_the_fetched_time(fetched: datetime | None) -> None:
+    assert finish_time(passed_run(LATE), PASSED, {}, {(1, 1): fetched}, 35) == fetched
+
+
+def test_finish_time_that_was_never_fetched_is_an_error() -> None:
+    with pytest.raises(ValueError, match="run 1: no finish time"):
+        finish_time(passed_run(LATE), PASSED, {}, {}, 35)
+
+
 def test_label_table_has_one_row_per_run_of_the_given_repositories(tmp_path: Path) -> None:
     store = RawStore(tmp_path)
     monday, tuesday = datetime(2026, 12, 14, 9, tzinfo=UTC), datetime(2026, 12, 15, 9, tzinfo=UTC)
@@ -159,7 +188,12 @@ def test_label_table_has_one_row_per_run_of_the_given_repositories(tmp_path: Pat
     store.write_day(RUNS, "a/used", date(2026, 12, 15), [raw_run(2, 1, "cancelled", tuesday)])
     store.write_day(RUNS, "b/dropped", date(2026, 12, 14), [raw_run(3, 1, "success", monday)])
 
-    table = label_table(store, ["a/used"])
+    ended = monday + timedelta(minutes=7)
+    jobs = [job(1, 1, monday), job(1, 1, ended), job(1, 2, ended + timedelta(hours=1))]
+    rows = [{**row, "job_id": number} for number, row in enumerate(jobs)]
+    store.write_day(JOBS, "a/used", date(2026, 12, 14), rows)
+
+    table = label_table(store, ["a/used"], [], max_run_days=35)
 
     assert table.to_pylist() == [
         {
@@ -170,6 +204,7 @@ def test_label_table_has_one_row_per_run_of_the_given_repositories(tmp_path: Pat
             "labeled_attempt": 1,
             "likely_flaky": True,
             "no_label": None,
+            "finished_at": ended,
         },
         {
             "repo": "a/used",
@@ -179,5 +214,6 @@ def test_label_table_has_one_row_per_run_of_the_given_repositories(tmp_path: Pat
             "labeled_attempt": None,
             "likely_flaky": False,
             "no_label": "cancelled",
+            "finished_at": None,
         },
     ]
