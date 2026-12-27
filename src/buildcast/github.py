@@ -147,13 +147,18 @@ class GitHubClient:
                 wait = self._backoff(attempt)
             else:
                 self._track_quota(response)
-                if response.status_code == httpx.codes.OK and not _is_rate_limited(response):
+                ok = response.status_code == httpx.codes.OK
+                broken = ok and not _is_json(response)
+                if ok and not broken and not _is_rate_limited(response):
                     return response
                 if response.status_code == httpx.codes.NOT_MODIFIED:
                     if "If-None-Match" in request.headers:
                         return response
                 problem = f"HTTP {response.status_code}: {_message(response)}"
-                if _is_rate_limited(response):
+                if broken:
+                    problem = "HTTP 200 without valid JSON"
+                    wait = self._backoff(attempt)
+                elif _is_rate_limited(response):
                     wait = self._rate_limit_wait(response, attempt)
                 elif response.is_server_error:
                     wait = self._backoff(attempt)
@@ -220,6 +225,14 @@ class GitHubClient:
 
 def _is_graphql(request: httpx.Request) -> bool:
     return request.url.path == _GRAPHQL_PATH
+
+
+def _is_json(response: httpx.Response) -> bool:
+    try:
+        response.json()
+    except ValueError:
+        return False
+    return True
 
 
 def _is_rate_limited(response: httpx.Response) -> bool:

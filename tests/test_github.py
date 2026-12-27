@@ -95,6 +95,15 @@ def test_unchanged_data_returns_not_modified() -> None:
     assert github.requests[1].headers["If-None-Match"] == first.etag
 
 
+def test_broken_body_with_status_200_is_retried() -> None:
+    """GitHub sent this once while 38,000 finish times were being fetched."""
+    broken = [httpx.Response(200, content=body) for body in (b"", b"<html>")]
+    github = FakeGitHub(*broken, reply(body={"data": {"x": 1}}))
+
+    assert github.client.graphql("{x}", {}) == {"x": 1}
+    assert len(github.waits) == 2
+
+
 @pytest.mark.parametrize("failure", [lambda: reply(502), lambda: httpx.ConnectError("down")])
 def test_retries_temporary_failures_with_growing_waits(failure: Callable[[], Reply]) -> None:
     github = FakeGitHub(failure(), failure(), failure(), reply(body={"ok": True}))

@@ -5,8 +5,9 @@ them to `data/finish_times.parquet`. Without missing times it sends no requests.
 """
 
 import logging
+import sys
 from collections.abc import Callable, Iterable, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
 
@@ -40,10 +41,10 @@ def update_finish_times(
     repositories: Sequence[Repository],
     config: IngestionConfig,
     path: Path,
-) -> int:
-    """Fetch every missing finish time, save the file and return how many rows were added.
+) -> list[str]:
+    """Fetch every missing finish time and return the repositories that failed.
 
-    An error raises and leaves the file as it was.
+    The file is saved after each repository, so an error or a stop loses only unfinished ones.
     """
     saved = pq.read_table(path).to_pylist() if path.exists() else []
     known = {(row["repo"], row["run_id"], row["run_attempt"]) for row in saved}
@@ -63,13 +64,25 @@ def update_finish_times(
         return times
 
     with ThreadPoolExecutor(config.parallel_repositories) as executor:
-        added = [row for rows in executor.map(fetch, repositories) for row in rows]
-    rows = sorted([*saved, *added], key=lambda row: (row["repo"], row["run_id"]))
+        futures = {executor.submit(fetch, repository): repository for repository in repositories}
+        failed = []
+        for future in as_completed(futures):
+            try:
+                saved += future.result()
+            except Exception:
+                logger.exception("%s failed", futures[future].name)
+                failed.append(futures[future].name)
+            else:
+                _save(path, saved)
+    return failed
+
+
+def _save(path: Path, rows: Sequence[Row]) -> None:
+    ordered = sorted(rows, key=lambda row: (row["repo"], row["run_id"]))
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(".tmp")
-    pq.write_table(pa.Table.from_pylist(rows, schema=FINISH_TIMES_SCHEMA), temporary)
+    pq.write_table(pa.Table.from_pylist(ordered, schema=FINISH_TIMES_SCHEMA), temporary)
     temporary.replace(path)
-    return len(added)
 
 
 def fetch_finish_times(
@@ -138,14 +151,15 @@ def main() -> None:
     logging.getLogger("httpx").setLevel(logging.WARNING)
     config = IngestionConfig.from_yaml(Path("configs/ingestion.yaml"))
     github = GitHubConfig.from_yaml(Path("configs/github.yaml"))
-    added = update_finish_times(
+    failed = update_finish_times(
         lambda: GitHubClient.from_env(github),
         RawStore(config.data_dir),
         load_repositories(Path("configs/repos.yaml")),
         config,
         FINISH_TIMES_PATH,
     )
-    print(f"{FINISH_TIMES_PATH}: {added} finish times added")
+    if failed:
+        sys.exit(f"Finish times failed for: {', '.join(sorted(failed))}")
 
 
 if __name__ == "__main__":

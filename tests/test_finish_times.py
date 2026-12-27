@@ -11,7 +11,7 @@ import pytest
 
 from buildcast.config import IngestionConfig, Repository
 from buildcast.finish_times import update_finish_times
-from buildcast.github import GitHubClient, GitHubConfig, GitHubError
+from buildcast.github import GitHubClient, GitHubConfig
 from buildcast.storage import RUNS, RawStore
 
 GITHUB = GitHubConfig.from_yaml(Path(__file__).parents[1] / "configs" / "github.yaml")
@@ -36,7 +36,7 @@ class Project:
         self.listed: dict[int, int] = {}  # run ID to latest attempt
         self.job_ends: dict[int, list[datetime | None]] = {}
         self.rest_job_ends: dict[tuple[int, int], list[datetime]] = {}
-        self.graphql_errors: list[dict[str, str]] = []
+        self.failing_repo: str | None = None
         self.requests: list[httpx.Request] = []
         self.batches: list[list[str]] = []
 
@@ -57,15 +57,23 @@ class Project:
         self.rows.append(row | changes)
         self.store.write_day(RUNS, REPO.name, date(2026, 5, 1), self.rows)
 
-    def update(self) -> dict[int, datetime | None]:
+    def run(self, *repositories: Repository) -> list[str]:
         def client() -> GitHubClient:
             return GitHubClient(GITHUB, "token", transport=httpx.MockTransport(self._answer))
 
-        update_finish_times(client, self.store, [REPO], self.config, self.path)
+        return update_finish_times(client, self.store, repositories, self.config, self.path)
+
+    def update(self) -> dict[int, datetime | None]:
+        assert self.run(REPO) == []
+        return self.times()
+
+    def times(self) -> dict[int, datetime | None]:
         return {row["run_id"]: row["finished_at"] for row in pq.read_table(self.path).to_pylist()}
 
     def _answer(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
+        if self.failing_repo and self.failing_repo in request.url.path:
+            return httpx.Response(403, json={"message": "no"})
         if request.url.path == "/graphql":
             return httpx.Response(200, json=self._graphql(json.loads(request.content)))
         if request.url.path.endswith("/jobs"):
@@ -83,7 +91,7 @@ class Project:
             ends = self.job_ends.get(int(node_id.removeprefix("node-")))
             nodes.append(ends and {"checkSuite": {"checkRuns": check_runs(ends)}})
         missing = [{"type": "NOT_FOUND"} for node in nodes if node is None]
-        return {"data": {"nodes": nodes}, "errors": missing + self.graphql_errors}
+        return {"data": {"nodes": nodes}, "errors": missing}
 
 
 def check_runs(ends: list[datetime | None]) -> dict[str, Any]:
@@ -168,16 +176,17 @@ def test_labeled_attempt_that_is_not_the_latest_is_read_from_rest(project: Proje
     assert project.update() == {1: DONE}
 
 
-def test_an_error_leaves_the_saved_file_as_it_was(project: Project) -> None:
+def test_an_error_keeps_finished_repositories_and_is_reported(project: Project) -> None:
     project.save(1)
     project.listed[1] = 1
     project.job_ends[1] = [DONE]
-    project.update()
-    before = project.path.read_bytes()
-    project.save(2)
-    project.listed[2] = 1
-    project.graphql_errors = [{"message": "Something went wrong"}]
+    other = Repository("octo/broken", "Python", ("ci.yml",))
+    project.store.write_day(RUNS, other.name, date(2026, 5, 1), [{**project.rows[0], "run_id": 9}])
+    project.failing_repo = other.name
 
-    with pytest.raises(GitHubError):
-        project.update()
-    assert project.path.read_bytes() == before
+    assert project.run(other, REPO) == [other.name]
+    assert project.times() == {1: DONE}
+
+    project.failing_repo = None
+    assert project.run(other, REPO) == []
+    assert project.times() == {1: DONE, 9: None}
