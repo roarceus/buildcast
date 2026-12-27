@@ -123,10 +123,16 @@ class RawStore:
     def read_repository(self, table: Table, repo: str) -> pa.Table:
         """Return all saved rows of one repository, in order of day. Without files, no rows.
 
-        Columns keep the types they have on disk, so that checks can see a wrong one.
+        Columns keep the types they have on disk, so that checks can see a wrong one. Raises
+        ValueError if a file has other columns or types than the files before it.
         """
         folder = self._root / table.name / _repo_folder(repo)
-        parts = [pq.ParquetFile(path).read() for path in sorted(folder.glob("*/data.parquet"))]
+        parts: list[pa.Table] = []
+        for path in sorted(folder.glob("*/data.parquet")):
+            part = pq.ParquetFile(path).read()
+            if parts and part.schema != parts[0].schema:
+                raise ValueError(f"{path}: columns or types differ from the files before it")
+            parts.append(part)
         return pa.concat_tables(parts) if parts else table.schema.empty_table()
 
     def write_day(self, table: Table, repo: str, day: date, rows: Sequence[Row]) -> None:

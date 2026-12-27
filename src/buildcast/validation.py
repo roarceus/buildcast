@@ -1,19 +1,28 @@
-"""Data checks: stop the pipeline if the data is wrong. The rules are in ADR 0016."""
+"""Data checks: stop the pipeline if the data is wrong. The rules are in ADR 0016.
 
+`python -m buildcast.validation` checks the raw data and labels of the repositories in
+`configs/repos.yaml`. It writes a report if everything is fine, and exits with an error if not.
+"""
+
+import json
+import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pandas as pd
 import pandera.pandas as pa
 import pyarrow as arrow
+import pyarrow.parquet as pq
 import yaml
 from pandera.errors import SchemaErrors
 
-from buildcast.config import Repository
-from buildcast.labels import LABELS_SCHEMA, RUN_CONCLUSIONS
-from buildcast.storage import COMMITS, JOBS, RUNS
+from buildcast.config import IngestionConfig, Repository, load_repositories
+from buildcast.labels import LABELS_PATH, LABELS_SCHEMA, RUN_CONCLUSIONS
+from buildcast.storage import COMMITS, JOBS, RUNS, RawStore
+
+REPORT_PATH = Path("data/processed/validation.json")
 
 _SHA = r"[0-9a-f]{40}"
 _RUN_KEY = ["repo", "run_id"]
@@ -41,6 +50,52 @@ class ValidationConfig:
     def from_yaml(cls, path: Path) -> "ValidationConfig":
         """Load limits. A missing or unknown key raises TypeError."""
         return cls(**yaml.safe_load(path.read_text()))
+
+
+def main() -> None:
+    """Check the data and write the report, or exit with every problem found."""
+    ingestion = IngestionConfig.from_yaml(Path("configs/ingestion.yaml"))
+    repositories = load_repositories(Path("configs/repos.yaml"))
+    tables = load_tables(RawStore(ingestion.data_dir), repositories, LABELS_PATH)
+    problems = find_problems(
+        tables,
+        repositories,
+        ValidationConfig.from_yaml(Path("configs/validation.yaml")),
+        ingestion.backfill_start,
+        datetime.now(UTC),
+    )
+    if problems:
+        sys.exit("\n".join(["Data checks failed.", *problems]))
+    failed = tables["labels"]["failed"]
+    report = {
+        "repositories": len(repositories),
+        "rows": {name: len(frame) for name, frame in tables.items()},
+        "labeled_runs": int(failed.count()),
+        "failed_runs": int(failed.sum()),
+    }
+    REPORT_PATH.write_text(json.dumps(report, indent=2) + "\n")
+    print(f"Data checks passed: {json.dumps(report)}")
+
+
+def load_tables(
+    store: RawStore, repositories: Sequence[Repository], labels_path: Path
+) -> dict[str, pd.DataFrame]:
+    """Load the raw tables of these repositories, with a `repo` column, and the labels."""
+    tables = {}
+    for table in (RUNS, JOBS, COMMITS):
+        frames = []
+        for repository in repositories:
+            rows = store.read_repository(table, repository.name)
+            names = arrow.array([repository.name] * rows.num_rows, arrow.string())
+            frames.append(_to_frame(rows.append_column("repo", names)))
+        tables[table.name] = pd.concat(frames, ignore_index=True)
+    return tables | {"labels": _to_frame(pq.read_table(labels_path))}
+
+
+def _to_frame(table: arrow.Table) -> pd.DataFrame:
+    """Convert to pandas and keep the exact Arrow types, also for columns with nulls."""
+    frame: pd.DataFrame = table.to_pandas(types_mapper=pd.ArrowDtype)
+    return frame
 
 
 def find_problems(
@@ -283,3 +338,7 @@ def _describe(rule: str, failing: Sequence[object], rows_shown: int) -> str:
     return f"{rule} ({len(failing)} failing){shown}" + (
         f"\n    and {more} more" if more > 0 else ""
     )
+
+
+if __name__ == "__main__":
+    main()

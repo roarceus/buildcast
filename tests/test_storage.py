@@ -115,3 +115,14 @@ def test_repository_is_read_across_days(tmp_path: Path) -> None:
 
     assert store.read_repository(COMMITS, REPO)["sha"].to_pylist() == ["a", "b"]
     assert store.read_repository(COMMITS, "no/files").num_rows == 0
+
+
+def test_file_with_other_types_is_named(tmp_path: Path) -> None:
+    store = RawStore(tmp_path)
+    store.write_day(COMMITS, REPO, DAY, [commit("a")])
+    store.write_day(COMMITS, REPO, date(2026, 12, 16), [commit("b")])
+    [path] = tmp_path.glob("**/date=2026-12-16/data.parquet")
+    pq.write_table(pq.ParquetFile(path).read().drop_columns("files"), path)
+
+    with pytest.raises(ValueError, match="date=2026-12-16/data.parquet: columns or types differ"):
+        store.read_repository(COMMITS, REPO)

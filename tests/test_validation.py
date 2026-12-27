@@ -1,5 +1,6 @@
 """Tests for the data checks in ADR 0016."""
 
+import json
 from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -9,9 +10,10 @@ import pandas as pd
 import pyarrow as pa
 import pytest
 
+from buildcast import labels, validation
 from buildcast.config import Repository
 from buildcast.labels import LABELS_SCHEMA
-from buildcast.storage import COMMITS, JOBS, RUNS, Row
+from buildcast.storage import COMMITS, JOBS, RUNS, RawStore, Row
 from buildcast.validation import ValidationConfig, find_problems
 
 CONFIG = ValidationConfig.from_yaml(Path(__file__).parents[1] / "configs" / "validation.yaml")
@@ -235,3 +237,46 @@ def test_problem_names_the_first_failing_rows_and_counts_the_rest() -> None:
         *[f"    ('a/app', {number}, 1)" for number in range(1, 6)],
         "    and 2 more",
     ]
+
+
+@pytest.fixture
+def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> RawStore:
+    """A project folder with one repository, its raw data and its labels."""
+    configs = tmp_path / "configs"
+    configs.mkdir()
+    for name in ("ingestion.yaml", "validation.yaml"):
+        (configs / name).write_text((Path(__file__).parents[1] / "configs" / name).read_text())
+    (configs / "repos.yaml").write_text(
+        "repositories: [{name: a/app, language: Go, ci_workflows: [ci.yml]}]"
+    )
+    monkeypatch.chdir(tmp_path)
+    store = RawStore(Path("data/raw"))
+    tables = valid_tables()
+    for table in (RUNS, JOBS, COMMITS):
+        rows = [{k: v for k, v in row.items() if k != "repo"} for row in tables[table.name]]
+        store.write_day(table, "a/app", CREATED.date(), rows)
+    labels.main()
+    return store
+
+
+def test_command_writes_a_report_for_valid_data(project: RawStore) -> None:
+    validation.main()
+
+    assert json.loads(validation.REPORT_PATH.read_text()) == {
+        "repositories": 1,
+        "rows": {"runs": 2, "jobs": 1, "commits": 1, "labels": 1},
+        "labeled_runs": 1,
+        "failed_runs": 1,
+    }
+
+
+def test_command_exits_with_an_error_and_no_report_for_bad_data(project: RawStore) -> None:
+    rows = project.read_day(RUNS, "a/app", CREATED.date())
+    project.write_day(RUNS, "a/app", CREATED.date(), [{**row, "event": "odd"} for row in rows])
+
+    with pytest.raises(SystemExit) as stopped:
+        validation.main()
+
+    assert str(stopped.value).startswith("Data checks failed.\nruns: event has an unknown value")
+    assert "('a/app', 1, 2)" in str(stopped.value)
+    assert not validation.REPORT_PATH.exists()
