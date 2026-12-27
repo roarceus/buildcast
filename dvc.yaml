@@ -16,6 +16,24 @@ stages:
     # New runs on GitHub are not a dependency that DVC can see.
     always_changed: true
 
+  finish_times:
+    cmd: uv run --env-file .env python -m buildcast.finish_times
+    deps:
+      - configs/github.yaml
+      - configs/ingestion.yaml
+      - configs/repos.yaml
+      - data/raw
+      - src/buildcast/config.py
+      - src/buildcast/finish_times.py
+      - src/buildcast/github.py
+      - src/buildcast/ingest.py
+      - src/buildcast/labels.py
+      - src/buildcast/storage.py
+    outs:
+      - data/finish_times.parquet:
+          # Only missing times are fetched. GitHub may no longer have the others.
+          persist: true
+
   label:
     cmd: uv run python -m buildcast.labels
     deps:

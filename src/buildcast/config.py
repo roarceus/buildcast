@@ -15,6 +15,8 @@ class IngestionConfig:
     backfill_start: date
     lookback_days: int
     parallel_repositories: int
+    max_run_days: int
+    finish_time_batch: int
 
     @classmethod
     def from_yaml(cls, path: Path) -> "IngestionConfig":

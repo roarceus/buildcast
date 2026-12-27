@@ -5,8 +5,9 @@ Everything here is known only after a run ends, so none of it can be a feature o
 """
 
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import asdict, dataclass
+from datetime import timedelta
 from enum import StrEnum
 from pathlib import Path
 
@@ -100,17 +101,34 @@ def label_run(attempts: Sequence[Row]) -> RunLabel:
     return RunLabel(None, None, likely_flaky=False, no_label=last)
 
 
+def label_repository(store: RawStore, repo: str) -> Iterator[tuple[list[Row], RunLabel]]:
+    """Yield the attempts and the label of every run of one repository, sorted by run ID."""
+    runs = defaultdict(list)
+    for row in store.read_repository(RUNS, repo).to_pylist():
+        runs[row["run_id"]].append(row)
+    for _, attempts in sorted(runs.items()):
+        yield attempts, label_run(attempts)
+
+
+def needs_finish_time(attempts: Sequence[Row], label: RunLabel, max_run_days: int) -> Row | None:
+    """Return the labeled attempt if it passed and its `updated_at` can't be its finish time.
+
+    GitHub changes `updated_at` on old runs, at least 90 days after they started.
+    """
+    if label.failed is not False:
+        return None
+    row = next(row for row in attempts if row["run_attempt"] == label.labeled_attempt)
+    late = row["updated_at"] - row["run_started_at"] > timedelta(days=max_run_days)
+    return row if late else None
+
+
 def label_table(store: RawStore, repos: Iterable[str]) -> pa.Table:
     """Label every run of these repositories, sorted by repository and run ID."""
     rows = []
     for repo in sorted(repos):
-        runs = defaultdict(list)
-        for row in store.read_repository(RUNS, repo).to_pylist():
-            runs[row["run_id"]].append(row)
-        for run_id, attempts in sorted(runs.items()):
-            created_at = attempts[0]["created_at"]
-            label = asdict(label_run(attempts))
-            rows.append({"repo": repo, "run_id": run_id, "created_at": created_at, **label})
+        for attempts, label in label_repository(store, repo):
+            run = {"run_id": attempts[0]["run_id"], "created_at": attempts[0]["created_at"]}
+            rows.append({"repo": repo, **run, **asdict(label)})
     return pa.Table.from_pylist(rows, schema=LABELS_SCHEMA)
 
 

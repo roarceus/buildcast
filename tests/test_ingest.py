@@ -1,5 +1,6 @@
 """Tests for ingestion against a small in-memory GitHub that enforces the real search limits."""
 
+import dataclasses
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -134,6 +135,7 @@ def test_fewer_runs_than_reported_is_an_error() -> None:
 def run(attempt: int = 1, conclusion: str | None = "success", **changes: Any) -> dict[str, Any]:
     return {
         "id": 5,
+        "node_id": "WFR_5",
         "run_attempt": attempt,
         "run_number": 40,
         "event": "pull_request",
@@ -356,6 +358,8 @@ class Project:
             backfill_start=date(2026, 11, 1),
             lookback_days=10,
             parallel_repositories=2,
+            max_run_days=35,
+            finish_time_batch=100,
         )
 
     def publish(self, new: dict[str, Any], jobs: list[dict[str, Any]] | None = None) -> None:
@@ -491,7 +495,9 @@ def test_stopping_anywhere_and_restarting_loses_nothing(
             created = f"2026-12-0{day}T10:00:00Z"
             new = run(1, "failure", id=day, head_sha=f"sha{day}", created_at=created)
             project.publish(new, [job(day, "failure", [])])
-        project.config = IngestionConfig(tmp_path, DAY, lookback_days=0, parallel_repositories=1)
+        project.config = dataclasses.replace(
+            project.config, backfill_start=DAY, lookback_days=0, parallel_repositories=1
+        )
     stopped, complete = projects
 
     writes = 0
