@@ -15,3 +15,31 @@ stages:
           persist: true
     # New runs on GitHub are not a dependency that DVC can see.
     always_changed: true
+
+  label:
+    cmd: uv run python -m buildcast.labels
+    deps:
+      - configs/ingestion.yaml
+      - configs/repos.yaml
+      - data/raw
+      - src/buildcast/config.py
+      - src/buildcast/labels.py
+      - src/buildcast/storage.py
+    outs:
+      - data/processed/labels.parquet
+
+  # Stages that use the data depend on the report, so they don't run if a check fails.
+  validate:
+    cmd: uv run python -m buildcast.validation
+    deps:
+      - configs/ingestion.yaml
+      - configs/repos.yaml
+      - configs/validation.yaml
+      - data/processed/labels.parquet
+      - data/raw
+      - src/buildcast/config.py
+      - src/buildcast/labels.py
+      - src/buildcast/storage.py
+      - src/buildcast/validation.py
+    outs:
+      - data/processed/validation.json

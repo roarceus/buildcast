@@ -29,11 +29,89 @@ stages:
       size: 12852
     - path: src/buildcast/storage.py
       hash: md5
-      md5: dc90ae24bf8b766eadb948856b44ffea
-      size: 6632
+      md5: 2d54edbef1f757ed3490f6cf15eea346
+      size: 7447
     outs:
     - path: data/raw
       hash: md5
-      md5: 92b7ddf74deb4dc3bd7b23eae8f5a7cf.dir
-      size: 116611360
-      nfiles: 18618
+      md5: 2dfafc39be9a03a634ad239e7e8a2ea9.dir
+      size: 116937239
+      nfiles: 18669
+  label:
+    cmd: uv run python -m buildcast.labels
+    deps:
+    - path: configs/ingestion.yaml
+      hash: md5
+      md5: caa168b0d9ea0993b1c6141ebb213a91
+      size: 410
+    - path: configs/repos.yaml
+      hash: md5
+      md5: eba2647299fc137e781d4e2f2e3d2f6d
+      size: 2209
+    - path: data/raw
+      hash: md5
+      md5: 2dfafc39be9a03a634ad239e7e8a2ea9.dir
+      size: 116937239
+      nfiles: 18669
+    - path: src/buildcast/config.py
+      hash: md5
+      md5: b8964d4145df5998c15385411dedf6f5
+      size: 1101
+    - path: src/buildcast/labels.py
+      hash: md5
+      md5: c9ff7c23b29eb94151308a462f8a9a92
+      size: 5028
+    - path: src/buildcast/storage.py
+      hash: md5
+      md5: 2d54edbef1f757ed3490f6cf15eea346
+      size: 7447
+    outs:
+    - path: data/processed/labels.parquet
+      hash: md5
+      md5: e055ebfdee00536b7cf0a5fc8735dab2
+      size: 1645037
+  validate:
+    cmd: uv run python -m buildcast.validation
+    deps:
+    - path: configs/ingestion.yaml
+      hash: md5
+      md5: caa168b0d9ea0993b1c6141ebb213a91
+      size: 410
+    - path: configs/repos.yaml
+      hash: md5
+      md5: eba2647299fc137e781d4e2f2e3d2f6d
+      size: 2209
+    - path: configs/validation.yaml
+      hash: md5
+      md5: 722cd3ff1da2fb3370a2f04a48ce9873
+      size: 585
+    - path: data/processed/labels.parquet
+      hash: md5
+      md5: e055ebfdee00536b7cf0a5fc8735dab2
+      size: 1645037
+    - path: data/raw
+      hash: md5
+      md5: 2dfafc39be9a03a634ad239e7e8a2ea9.dir
+      size: 116937239
+      nfiles: 18669
+    - path: src/buildcast/config.py
+      hash: md5
+      md5: b8964d4145df5998c15385411dedf6f5
+      size: 1101
+    - path: src/buildcast/labels.py
+      hash: md5
+      md5: c9ff7c23b29eb94151308a462f8a9a92
+      size: 5028
+    - path: src/buildcast/storage.py
+      hash: md5
+      md5: 2d54edbef1f757ed3490f6cf15eea346
+      size: 7447
+    - path: src/buildcast/validation.py
+      hash: md5
+      md5: 148bf15c4fba5cf5731a42841d1f0c43
+      size: 12987
+    outs:
+    - path: data/processed/validation.json
+      hash: md5
+      md5: 09b87cca2a67836adbf3a3bd0ab0a252
+      size: 174

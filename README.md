@@ -30,11 +30,15 @@ uv run dvc pull
 to data that exists nowhere else:
 
 ```bash
-uv run dvc repro ingest
+uv run dvc repro
 uv run dvc push
 git add dvc.lock
 git commit -m "data: update raw data"
 ```
+
+`dvc repro` downloads new runs, labels them and checks the data. If a check fails, it stops and prints the
+failing rows. The rules are in [ADR 0016](docs/decisions/0016-data-quality-checks.md), the limits in
+`configs/validation.yaml`.
 
 **Go back to the data of an older commit:**
 

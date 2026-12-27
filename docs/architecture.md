@@ -33,6 +33,9 @@ repositories change, automatically and safely.
 - **Labels**: one per run, from the first attempt that passed or failed after running a job
   (`src/buildcast/labels.py`, ADR 0015). Runs without such an attempt are excluded, with the
   reason. Runs that failed and then passed on a rerun are flagged as likely flaky.
+- **Data checks**: the `validate` stage checks raw data and labels of the configured repos
+  (`src/buildcast/validation.py`, ADR 0016). One failing row stops the pipeline. Later stages
+  depend on its report, so they only run on data that passed.
 - **Features**: computed only from information available at run start (changed files,
   paths touched, commit size, author/workflow/branch recent failure rates, time). One code
   path for offline and online features.
