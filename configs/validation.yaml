@@ -1,0 +1,16 @@
+# Limits for the data checks. The rules are in docs/decisions/0016-data-quality-checks.md
+# The highest values so far are 12 attempts and 124 jobs.
+max_run_attempt: 100
+max_job_count: 1000
+# A value that isn't listed stops the pipeline. Add it here after deciding what it means.
+events:
+  - merge_group
+  - pull_request
+  - pull_request_target
+  - push
+  - schedule
+  - workflow_dispatch
+statuses: [completed, in_progress, pending, queued, requested, waiting]
+job_conclusions: [cancelled, failure, neutral, skipped, success, timed_out]
+# Failing rows to print per check.
+rows_shown: 5

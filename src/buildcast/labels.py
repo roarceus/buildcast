@@ -62,6 +62,10 @@ _NO_RESULT = frozenset(
 )
 
 
+# Every conclusion that has a rule.
+RUN_CONCLUSIONS = frozenset({_PASSED, *_FAILED, *_NO_RESULT})
+
+
 @dataclass(frozen=True)
 class RunLabel:
     """The label of one run. Either `failed` and `labeled_attempt` are set, or `no_label` is."""
