@@ -1,0 +1,17 @@
+stages:
+  ingest:
+    cmd: make ingest
+    deps:
+      - configs/github.yaml
+      - configs/ingestion.yaml
+      - configs/repos.yaml
+      - src/buildcast/config.py
+      - src/buildcast/github.py
+      - src/buildcast/ingest.py
+      - src/buildcast/storage.py
+    outs:
+      - data/raw:
+          # Without this, DVC deletes data/raw before every run. GitHub no longer has the oldest runs.
+          persist: true
+    # New runs on GitHub are not a dependency that DVC can see.
+    always_changed: true
