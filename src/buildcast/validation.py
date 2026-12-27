@@ -8,7 +8,7 @@ import json
 import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -63,15 +63,17 @@ def main() -> None:
         ValidationConfig.from_yaml(Path("configs/validation.yaml")),
         ingestion.backfill_start,
         datetime.now(UTC),
+        ingestion.max_run_days,
     )
     if problems:
         sys.exit("\n".join(["Data checks failed.", *problems]))
-    failed = tables["labels"]["failed"]
+    failed, finished_at = tables["labels"]["failed"], tables["labels"]["finished_at"]
     report = {
         "repositories": len(repositories),
         "rows": {name: len(frame) for name, frame in tables.items()},
         "labeled_runs": int(failed.count()),
         "failed_runs": int(failed.sum()),
+        "labeled_runs_without_finish_time": int((failed.notna() & finished_at.isna()).sum()),
     }
     REPORT_PATH.write_text(json.dumps(report, indent=2) + "\n")
     print(f"Data checks passed: {json.dumps(report)}")
@@ -104,6 +106,7 @@ def find_problems(
     config: ValidationConfig,
     first_day: date,
     now: datetime,
+    max_run_days: int,
 ) -> list[str]:
     """Check `runs`, `jobs`, `commits` and `labels`, and describe every broken rule.
 
@@ -122,7 +125,7 @@ def find_problems(
         for name, schema in schemas.items()
         for problem in _table_problems(name, tables[name], schema, config.rows_shown)
     ]
-    return problems or _cross_table_problems(tables, repositories, config.rows_shown)
+    return problems or _cross_table_problems(tables, repositories, max_run_days, config.rows_shown)
 
 
 def _runs_schema(
@@ -223,12 +226,19 @@ def _labels_schema() -> pa.DataFrameSchema:
                 lambda labels: ~labels["likely_flaky"] | labels["failed"].fillna(False),
                 error="only failed runs can be likely flaky",
             ),
+            pa.Check(
+                lambda labels: labels["failed"].notna() | labels["finished_at"].isna(),
+                error="a run without a label must not have a finish time",
+            ),
         ],
     )
 
 
 def _cross_table_problems(
-    tables: Mapping[str, pd.DataFrame], repositories: Sequence[Repository], rows_shown: int
+    tables: Mapping[str, pd.DataFrame],
+    repositories: Sequence[Repository],
+    max_run_days: int,
+    rows_shown: int,
 ) -> list[str]:
     runs, jobs, commits, labels = (tables[name] for name in ("runs", "jobs", "commits", "labels"))
     attempts = runs.groupby(_RUN_KEY)["run_attempt"].agg(["max", "count"])
@@ -238,6 +248,11 @@ def _cross_table_problems(
     run_keys = pd.MultiIndex.from_frame(runs[_RUN_KEY]).unique()
     label_keys = pd.MultiIndex.from_frame(labels[_RUN_KEY])
     commit_keys = pd.MultiIndex.from_frame(commits[["repo", "sha"]])
+    finished = labels.dropna(subset="finished_at").merge(
+        runs, left_on=[*_RUN_KEY, "labeled_attempt"], right_on=_ATTEMPT_KEY
+    )
+    duration = finished["finished_at"] - finished["run_started_at"]
+    finished_keys = pd.MultiIndex.from_frame(finished[_RUN_KEY])
     needed = pd.MultiIndex.from_frame(runs[["repo", "head_sha"]]).unique()
 
     failing: dict[str, Sequence[object] | pd.Index] = {
@@ -246,6 +261,12 @@ def _cross_table_problems(
         "runs: the commit is not in commits": needed.difference(commit_keys),
         "jobs: rows don't match job_count of the run": _different(job_count, job_rows),
         "labels: runs and labels don't match": run_keys.symmetric_difference(label_keys),
+        "labels: finished_at is before the run started": finished_keys[
+            (duration < timedelta(0)).to_numpy(dtype=bool)
+        ],
+        f"labels: finished_at is more than {max_run_days} days after the start": finished_keys[
+            (duration > timedelta(days=max_run_days)).to_numpy(dtype=bool)
+        ],
     }
     return [_describe(rule, list(rows), rows_shown) for rule, rows in failing.items() if len(rows)]
 

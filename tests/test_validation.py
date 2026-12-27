@@ -8,12 +8,21 @@ from typing import Any
 
 import pandas as pd
 import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
 from buildcast import labels, validation
 from buildcast.config import Repository
 from buildcast.labels import LABELS_SCHEMA
-from buildcast.storage import COMMITS, JOBS, RUNS, RawStore, Row
+from buildcast.storage import (
+    COMMITS,
+    FINISH_TIMES_PATH,
+    FINISH_TIMES_SCHEMA,
+    JOBS,
+    RUNS,
+    RawStore,
+    Row,
+)
 from buildcast.validation import ValidationConfig, find_problems
 
 CONFIG = ValidationConfig.from_yaml(Path(__file__).parents[1] / "configs" / "validation.yaml")
@@ -76,6 +85,7 @@ def valid_tables() -> Tables:
         "labeled_attempt": 1,
         "likely_flaky": True,
         "no_label": None,
+        "finished_at": ENDED,
     }
     passed = {**run, "run_attempt": 2, "conclusion": "success", "job_count": None}
     return {"runs": [run, passed], "jobs": [job], "commits": [commit], "labels": [label]}
@@ -107,7 +117,7 @@ def problems(
         table = pa.Table.from_pylist(rows, schema=schema)
         frames[name] = table.to_pandas(types_mapper=pd.ArrowDtype)
     return find_problems(
-        frames, repositories, CONFIG, date(2026, 4, 1), datetime(2026, 12, 20, tzinfo=UTC)
+        frames, repositories, CONFIG, date(2026, 4, 1), datetime(2026, 12, 20, tzinfo=UTC), 35
     )
 
 
@@ -159,7 +169,21 @@ def change(table: str, row: int, **values: Any) -> Callable[[Tables], None]:
         (change("labels", 0, no_label="cancelled"), "labels: a run needs either a label or"),
         (change("labels", 0, labeled_attempt=None), "labels: labeled_attempt is set exactly"),
         (change("labels", 0, failed=False), "labels: only failed runs can be likely flaky"),
+        (
+            change(
+                "labels", 0, failed=None, labeled_attempt=None, likely_flaky=False, no_label="x"
+            ),
+            "labels: a run without a label must not have a finish time",
+        ),
         # Between tables
+        (
+            change("labels", 0, finished_at=datetime(2026, 12, 14, 8, 59, tzinfo=UTC)),
+            "labels: finished_at is before the run started",
+        ),
+        (
+            change("labels", 0, finished_at=datetime(2027, 1, 18, 9, 1, tzinfo=UTC)),
+            "labels: finished_at is more than 35 days after the start",
+        ),
         (change("runs", 1, run_attempt=3), "runs: an attempt is missing"),
         (change("commits", 0, sha="b" * 40), "runs: the commit is not in commits"),
         (change("runs", 0, job_count=2), "jobs: rows don't match job_count of the run"),
@@ -255,6 +279,7 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> RawStore:
     for table in (RUNS, JOBS, COMMITS):
         rows = [{k: v for k, v in row.items() if k != "repo"} for row in tables[table.name]]
         store.write_day(table, "a/app", CREATED.date(), rows)
+    pq.write_table(FINISH_TIMES_SCHEMA.empty_table(), FINISH_TIMES_PATH)
     labels.main()
     return store
 
@@ -267,7 +292,19 @@ def test_command_writes_a_report_for_valid_data(project: RawStore) -> None:
         "rows": {"runs": 2, "jobs": 1, "commits": 1, "labels": 1},
         "labeled_runs": 1,
         "failed_runs": 1,
+        "labeled_runs_without_finish_time": 0,
     }
+
+
+def test_a_missing_finish_time_is_allowed_and_counted(project: RawStore) -> None:
+    rows = pq.read_table(labels.LABELS_PATH).to_pylist()
+    table = pa.Table.from_pylist([{**rows[0], "finished_at": None}], schema=LABELS_SCHEMA)
+    pq.write_table(table, labels.LABELS_PATH)
+
+    validation.main()
+
+    report = json.loads(validation.REPORT_PATH.read_text())
+    assert report["labeled_runs_without_finish_time"] == 1
 
 
 def test_command_exits_with_an_error_and_no_report_for_bad_data(project: RawStore) -> None:

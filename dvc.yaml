@@ -39,6 +39,7 @@ stages:
     deps:
       - configs/ingestion.yaml
       - configs/repos.yaml
+      - data/finish_times.parquet
       - data/raw
       - src/buildcast/config.py
       - src/buildcast/labels.py
