@@ -8,6 +8,7 @@ stages:
       - src/buildcast/config.py
       - src/buildcast/github.py
       - src/buildcast/ingest.py
+      - src/buildcast/lock.py
       - src/buildcast/storage.py
     outs:
       - data/raw:
@@ -28,6 +29,7 @@ stages:
       - src/buildcast/github.py
       - src/buildcast/ingest.py
       - src/buildcast/labels.py
+      - src/buildcast/lock.py
       - src/buildcast/storage.py
     outs:
       - data/finish_times.parquet:

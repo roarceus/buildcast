@@ -29,7 +29,9 @@ repositories change, automatically and safely.
   never becomes a silent gap. `make ingest` (`src/buildcast/ingest.py`, ADR 0014) starts 31
   days before each repo's cursor to catch late reruns, and can be stopped and restarted.
   Raw data as Parquet partitioned by repo/date. `dvc.yaml` runs ingestion as a stage and
-  `dvc.lock` ties each commit to one version of the data (ADR 0004).
+  `dvc.lock` ties each commit to one version of the data (ADR 0004). A file lock
+  (`src/buildcast/lock.py`) allows one download at a time, and a pre-push hook
+  (`src/buildcast/push_data.py`) pushes the data before a commit that changes `dvc.lock`.
 - **Labels**: one per run, from the first attempt that passed or failed after running a job
   (`src/buildcast/labels.py`, ADR 0015). Runs without such an attempt are excluded, with the
   reason. Runs that failed and then passed on a rerun are flagged as likely flaky.

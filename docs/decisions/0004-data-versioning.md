@@ -39,5 +39,6 @@ model lineage need, and it needs no server.
 - Easier: the DVC hash goes into every MLflow run (0001); `make reproduce SHA=...` can
   restore code and data together; the ingest stage becomes a `dvc.yaml` pipeline step.
 - Harder: CI and the training flow must be able to reach the DVC remote; `dvc push` has to
-  be part of the ingest and training flows, not a manual step.
+  be part of the ingest and training flows, not a manual step. Until those flows exist, a pre-push
+  hook runs it for every push that changes `dvc.lock`. `git push --no-verify` skips the hook.
 - Revisit if: several teams write to shared data at terabyte scale. lakeFS fits that.

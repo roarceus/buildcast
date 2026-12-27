@@ -12,6 +12,7 @@ from typing import Any
 
 from buildcast.config import IngestionConfig, Repository, load_repositories
 from buildcast.github import GitHubClient, GitHubConfig, GitHubError
+from buildcast.lock import update_lock
 from buildcast.storage import COMMITS, JOBS, RUNS, RawStore, Row
 
 logger = logging.getLogger(__name__)
@@ -275,13 +276,14 @@ def main() -> None:
 
     config = IngestionConfig.from_yaml(Path("configs/ingestion.yaml"))
     github = GitHubConfig.from_yaml(Path("configs/github.yaml"))
-    failed = ingest_all(
-        lambda: GitHubClient.from_env(github),
-        RawStore(config.data_dir),
-        load_repositories(Path("configs/repos.yaml")),
-        config,
-        last_day=datetime.now(UTC).date() - _ONE_DAY,
-    )
+    with update_lock():
+        failed = ingest_all(
+            lambda: GitHubClient.from_env(github),
+            RawStore(config.data_dir),
+            load_repositories(Path("configs/repos.yaml")),
+            config,
+            last_day=datetime.now(UTC).date() - _ONE_DAY,
+        )
     if failed:
         sys.exit(f"Ingestion failed for: {', '.join(failed)}")
 
