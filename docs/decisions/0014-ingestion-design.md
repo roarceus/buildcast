@@ -119,11 +119,19 @@ The rules:
   - passed, with a later `updated_at`: the end of its last job from `data/finish_times.parquet`
 - A new pipeline stage, `finish_times`, runs between `ingest` and `label`. It asks GitHub only for
   runs that need a time and don't have one, so normally it sends no requests.
-- A run that GitHub no longer has gets no finish time. The validation report counts these runs.
+- A run that GitHub no longer has gets no finish time. The validation report counts these runs. In
+  the first download on 2026-12-26 these were 2,493 of the 37,915 runs, all started before
+  2026-04-27.
 - `validate` stops the pipeline if a finish time is before the start of the attempt or more than
   35 days after it.
 - `finished_at` is known only after the run ends. It decides which runs count as history and must
   never be a feature of the same run.
+
+**April is biased.** Only passed runs are missing finish times, because failed runs have their jobs
+saved. A passed run without a time can't count as history, so failures are overrepresented: 54% of
+the previous results of April runs are failures, against 21% with estimated times. From May on the
+two agree for 99.4% of runs. Runs that started before 2026-05-01 should not be used to train or
+test models that depend on earlier results.
 
 Revisit if features need job data for passed runs. Option 3 of the storage choice then replaces
 the file.

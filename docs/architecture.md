@@ -33,6 +33,9 @@ repositories change, automatically and safely.
 - **Labels**: one per run, from the first attempt that passed or failed after running a job
   (`src/buildcast/labels.py`, ADR 0015). Runs without such an attempt are excluded, with the
   reason. Runs that failed and then passed on a rerun are flagged as likely flaky.
+- **Finish times**: the label table has the time each run ended, which decides which runs count as
+  history for later runs. GitHub changes `updated_at` on old runs, so the `finish_times` stage
+  (`src/buildcast/finish_times.py`, ADR 0014) looks up the end of the last job for those.
 - **Data checks**: the `validate` stage checks raw data and labels of the configured repos
   (`src/buildcast/validation.py`, ADR 0016). One failing row stops the pipeline. Later stages
   depend on its report, so they only run on data that passed.
