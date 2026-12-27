@@ -1,4 +1,6 @@
 # Hooks run tools from the uv environment, so versions come from uv.lock.
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
 repos:
   - repo: local
     hooks:
@@ -24,3 +26,12 @@ repos:
         entry: uv run mypy
         pass_filenames: false
         types_or: [python, pyi]
+      # Only runs if the pushed commits change dvc.lock.
+      - id: push-data
+        name: push DVC data
+        language: system
+        entry: uv run python -m buildcast.push_data
+        files: ^dvc\.lock$
+        pass_filenames: false
+        stages: [pre-push]
+        verbose: true

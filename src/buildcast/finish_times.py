@@ -18,6 +18,7 @@ from buildcast.config import IngestionConfig, Repository, load_repositories
 from buildcast.github import GitHubClient, GitHubConfig
 from buildcast.ingest import fetch_jobs, list_runs
 from buildcast.labels import label_repository, needs_finish_time
+from buildcast.lock import update_lock
 from buildcast.storage import FINISH_TIMES_PATH, FINISH_TIMES_SCHEMA, RawStore, Row
 
 logger = logging.getLogger(__name__)
@@ -151,13 +152,14 @@ def main() -> None:
     logging.getLogger("httpx").setLevel(logging.WARNING)
     config = IngestionConfig.from_yaml(Path("configs/ingestion.yaml"))
     github = GitHubConfig.from_yaml(Path("configs/github.yaml"))
-    failed = update_finish_times(
-        lambda: GitHubClient.from_env(github),
-        RawStore(config.data_dir),
-        load_repositories(Path("configs/repos.yaml")),
-        config,
-        FINISH_TIMES_PATH,
-    )
+    with update_lock():
+        failed = update_finish_times(
+            lambda: GitHubClient.from_env(github),
+            RawStore(config.data_dir),
+            load_repositories(Path("configs/repos.yaml")),
+            config,
+            FINISH_TIMES_PATH,
+        )
     if failed:
         sys.exit(f"Finish times failed for: {', '.join(sorted(failed))}")
 
