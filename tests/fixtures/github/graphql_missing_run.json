@@ -1,0 +1,45 @@
+{
+  "status": 200,
+  "headers": {
+    "X-RateLimit-Limit": "5000",
+    "X-RateLimit-Remaining": "4949",
+    "X-RateLimit-Reset": "1798349107",
+    "X-RateLimit-Resource": "graphql",
+    "X-RateLimit-Used": "51"
+  },
+  "body": {
+    "data": {
+      "nodes": [
+        {
+          "databaseId": 26223805100,
+          "checkSuite": {
+            "checkRuns": {
+              "nodes": [
+                {
+                  "completedAt": "2026-05-21T11:47:23Z"
+                }
+              ]
+            }
+          }
+        },
+        null
+      ]
+    },
+    "errors": [
+      {
+        "type": "NOT_FOUND",
+        "path": [
+          "nodes",
+          1
+        ],
+        "locations": [
+          {
+            "line": 1,
+            "column": 20
+          }
+        ],
+        "message": "Could not resolve to a node with the global id of 'WFR_kwLOBag6qc8AAFrzEHo__w'."
+      }
+    ]
+  }
+}

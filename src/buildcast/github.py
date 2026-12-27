@@ -1,4 +1,4 @@
-"""Client for the GitHub REST API that returns complete data or raises an error."""
+"""Client for the GitHub API that returns complete data or raises an error."""
 
 import logging
 import os
@@ -17,6 +17,8 @@ logger = logging.getLogger(__name__)
 
 # Reset times have one-second precision, so wait slightly past them.
 _RESET_MARGIN_SECONDS = 1
+
+_GRAPHQL_PATH = "/graphql"
 
 
 class GitHubError(Exception):
@@ -59,7 +61,7 @@ class GitHubResponse:
 
 
 class GitHubClient:
-    """Sends GET requests one at a time, staying inside GitHub's rate limits."""
+    """Sends read requests one at a time, staying inside GitHub's rate limits."""
 
     def __init__(
         self,
@@ -76,7 +78,8 @@ class GitHubClient:
         self._config = config
         self._sleep = sleep
         self._clock = clock
-        self._paused_until: float | None = None
+        # REST and GraphQL have separate quotas, so each is paused on its own.
+        self._paused_until: dict[bool, float] = {}
         self._http = httpx.Client(
             base_url=config.base_url,
             timeout=config.timeout_seconds,
@@ -118,12 +121,25 @@ class GitHubClient:
                 return pages
             request = self._http.build_request("GET", next_link["url"])
 
+    def graphql(self, query: str, variables: Mapping[str, Any]) -> Any:
+        """Run a read-only GraphQL query and return its data.
+
+        Objects that GitHub doesn't have are None in the data. Any other error raises GitHubError,
+        because GitHub then sends incomplete data with status 200.
+        """
+        body = {"query": query, "variables": variables}
+        answer = self._send(self._http.build_request("POST", _GRAPHQL_PATH, json=body)).json()
+        errors = [e for e in answer.get("errors", []) if e.get("type") != "NOT_FOUND"]
+        if errors or answer.get("data") is None:
+            raise GitHubError(f"GraphQL query failed: {errors or answer.get('errors')}")
+        return answer["data"]
+
     def _send(self, request: httpx.Request) -> httpx.Response:
         """Send a request, waiting and retrying by the rules in ADR 0013."""
         self._check_host(request.url)
         problem = ""
         for attempt in range(1, self._config.max_attempts + 1):
-            self._wait_for_quota()
+            self._wait_for_quota(request)
             try:
                 response = self._http.send(request)
             except httpx.TransportError as error:
@@ -131,7 +147,7 @@ class GitHubClient:
                 wait = self._backoff(attempt)
             else:
                 self._track_quota(response)
-                if response.status_code == httpx.codes.OK:
+                if response.status_code == httpx.codes.OK and not _is_rate_limited(response):
                     return response
                 if response.status_code == httpx.codes.NOT_MODIFIED:
                     if "If-None-Match" in request.headers:
@@ -142,10 +158,13 @@ class GitHubClient:
                 elif response.is_server_error:
                     wait = self._backoff(attempt)
                 else:
-                    raise GitHubError(f"GET {request.url} failed: {problem}", response.status_code)
+                    raise GitHubError(
+                        f"{request.method} {request.url} failed: {problem}", response.status_code
+                    )
             if attempt < self._config.max_attempts:
                 logger.warning(
-                    "GET %s failed (%s), attempt %d of %d, waiting %.0fs",
+                    "%s %s failed (%s), attempt %d of %d, waiting %.0fs",
+                    request.method,
                     request.url,
                     problem,
                     attempt,
@@ -154,7 +173,8 @@ class GitHubClient:
                 )
                 self._sleep(wait)
         raise GitHubError(
-            f"GET {request.url} failed after {self._config.max_attempts} attempts: {problem}"
+            f"{request.method} {request.url} failed after {self._config.max_attempts} attempts: "
+            f"{problem}"
         )
 
     def _check_host(self, url: httpx.URL) -> None:
@@ -168,16 +188,17 @@ class GitHubClient:
         remaining = response.headers.get("X-RateLimit-Remaining")
         if remaining is None:
             return
+        quota = _is_graphql(response.request)
         if int(remaining) <= self._config.quota_reserve:
-            self._paused_until = self._clock() + _seconds_until_reset(response)
+            self._paused_until[quota] = self._clock() + _seconds_until_reset(response)
         else:
-            self._paused_until = None
+            self._paused_until.pop(quota, None)
 
-    def _wait_for_quota(self) -> None:
-        if self._paused_until is None:
+    def _wait_for_quota(self, request: httpx.Request) -> None:
+        paused_until = self._paused_until.pop(_is_graphql(request), None)
+        if paused_until is None:
             return
-        wait = self._paused_until - self._clock()
-        self._paused_until = None
+        wait = paused_until - self._clock()
         if wait > 0:
             logger.info("GitHub quota is at the reserve, waiting %.0fs for the reset", wait)
             self._sleep(wait)
@@ -197,10 +218,19 @@ class GitHubClient:
         return float(self._config.rate_limit_wait_seconds * 2 ** (attempt - 1))
 
 
+def _is_graphql(request: httpx.Request) -> bool:
+    return request.url.path == _GRAPHQL_PATH
+
+
 def _is_rate_limited(response: httpx.Response) -> bool:
     """Tell a rate limit from a plain 403, which means the token lacks permission."""
     if response.status_code == httpx.codes.TOO_MANY_REQUESTS:
         return True
+    if response.status_code == httpx.codes.OK:
+        # GraphQL reports an exhausted quota with status 200.
+        return _is_graphql(response.request) and any(
+            error.get("type") == "RATE_LIMITED" for error in response.json().get("errors", [])
+        )
     return response.status_code == httpx.codes.FORBIDDEN and (
         "Retry-After" in response.headers
         or response.headers.get("X-RateLimit-Remaining") == "0"
