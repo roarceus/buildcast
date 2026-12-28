@@ -1,0 +1,6 @@
+# Periods for training, validation and test. The rules are in docs/decisions/0018-time-split-and-metric.md
+# Days start at 00:00 UTC. A period ends where the next one starts, and test_end is not included.
+training_start: 2026-05-01
+validation_start: 2026-11-01
+test_start: 2026-12-01
+test_end: 2027-01-01

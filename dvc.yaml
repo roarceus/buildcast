@@ -80,3 +80,19 @@ stages:
       - src/buildcast/storage.py
     outs:
       - data/processed/features.parquet
+
+  split:
+    cmd: uv run python -m buildcast.split
+    deps:
+      - configs/ingestion.yaml
+      - configs/repos.yaml
+      - configs/split.yaml
+      - data/processed/labels.parquet
+      - data/processed/validation.json
+      - data/raw
+      - src/buildcast/config.py
+      - src/buildcast/labels.py
+      - src/buildcast/split.py
+      - src/buildcast/storage.py
+    outs:
+      - data/processed/split.parquet

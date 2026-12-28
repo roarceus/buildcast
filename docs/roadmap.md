@@ -43,13 +43,14 @@ Goal: an honest model that beats a strong baseline, with nothing leaking.
   information available at run start; **leakage tests** that fail if any feature uses data
   from after the run started.
 - **2.2 Time split + baselines** `model`: train/validation/test by time;
-  always-pass and last-run-on-branch baselines.
+  always-pass and last-run-on-branch baselines; choose the primary metric before any model is
+  scored (ADR).
 - **2.3 Experiment tracking** `model`: MLflow server via docker compose; log
   params, metrics, artifacts, data version (DVC hash), git SHA.
 - **2.4 Models** `model`: logistic regression, XGBoost; class-imbalance handling;
   threshold selection.
 - **2.5 Evaluation** `model`: PR-AUC, recall at fixed precision, comparison
-  with baselines, per-repo breakdown; choose the primary metric (ADR).
+  with baselines, per-repo breakdown, with the primary metric from 2.2.
 - **2.6 Model card** `docs`: generated from MLflow run: data, metrics,
   limitations, intended use.
 

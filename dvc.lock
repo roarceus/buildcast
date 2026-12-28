@@ -217,3 +217,52 @@ stages:
       hash: md5
       md5: 0d6fd2cc70bbef4d0a269733a4fbcab0
       size: 2391187
+  split:
+    cmd: uv run python -m buildcast.split
+    deps:
+    - path: configs/ingestion.yaml
+      hash: md5
+      md5: 9250ed95a81a028c3377e769975a1a78
+      size: 635
+    - path: configs/repos.yaml
+      hash: md5
+      md5: eba2647299fc137e781d4e2f2e3d2f6d
+      size: 2209
+    - path: configs/split.yaml
+      hash: md5
+      md5: 7f5caed83cab4b5bf8244f1fdb94baa2
+      size: 305
+    - path: data/processed/labels.parquet
+      hash: md5
+      md5: 5678c6edc27141fcecf9ce367f5b9ac1
+      size: 2358363
+    - path: data/processed/validation.json
+      hash: md5
+      md5: 0dd982b889d4c5d47dd4265fa28d6b56
+      size: 218
+    - path: data/raw
+      hash: md5
+      md5: 87102c2a0fb7ead51cb687e9d6b158f7.dir
+      size: 116937278
+      nfiles: 18669
+    - path: src/buildcast/config.py
+      hash: md5
+      md5: 63255f9ac453d3c9ee1d5142211d8701
+      size: 1150
+    - path: src/buildcast/labels.py
+      hash: md5
+      md5: 4f666c6b0b9ebbc87caf6b439e7f856d
+      size: 8182
+    - path: src/buildcast/split.py
+      hash: md5
+      md5: 3b83636c918901cd9becab8cc9423033
+      size: 5419
+    - path: src/buildcast/storage.py
+      hash: md5
+      md5: 7bcfcafc27b24c88e7ff2a36fa62a53a
+      size: 7904
+    outs:
+    - path: data/processed/split.parquet
+      hash: md5
+      md5: 736744d5259bbb3f3b27e40dc41b650d
+      size: 1383932
