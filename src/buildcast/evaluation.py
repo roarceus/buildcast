@@ -14,7 +14,7 @@ from sklearn.metrics import average_precision_score, precision_recall_curve
 
 from buildcast.features import FEATURES_PATH
 from buildcast.labels import LABELS_PATH
-from buildcast.split import SPLIT_PATH, VALIDATION
+from buildcast.split import SPLIT_PATH, TEST, VALIDATION
 
 
 @dataclass(frozen=True)
@@ -130,8 +130,14 @@ def previous_result(runs: pd.DataFrame) -> np.ndarray:
     return (runs["previous_failed"] == True).to_numpy(dtype=bool)  # noqa: E712
 
 
-def load_period(period: str) -> pd.DataFrame:
-    """Return the runs of one period with their features and `failed`."""
+def load_period(period: str, *, open_test: bool = False) -> pd.DataFrame:
+    """Return the runs of one period with their features and `failed`.
+
+    The test period is used once, for the final evaluation. Raises ValueError if it is asked for
+    without `open_test`.
+    """
+    if period == TEST and not open_test:
+        raise ValueError("the test period is only for the final evaluation, see ADR 0018")
     split = pd.read_parquet(SPLIT_PATH, filters=[("period", "==", period)])
     labels = pd.read_parquet(LABELS_PATH, columns=["repo", "run_id", "failed"])
     key = ["repo", "run_id"]

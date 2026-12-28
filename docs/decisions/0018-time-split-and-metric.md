@@ -55,7 +55,8 @@ that warns when the branch failed at least 80% of 3 or more recent runs has 70% 
 | validation | 2026-11-01 | 2026-12-01 | 12,242 |
 | test | 2026-12-01 | 2027-01-01 | 13,917 so far |
 
-The test period is used once, in #31, after the data for all of December is there.
+The test period is used once, in #31, after the data for all of December is there. `load_period`
+refuses to load it unless the caller passes `open_test=True`, so it can't be opened by accident.
 
 **Runs dropped from the earlier period**
 - Runs of a commit (same repository and SHA) that also has a run in a later period.

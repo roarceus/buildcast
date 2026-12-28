@@ -14,8 +14,12 @@ from buildcast.evaluation import (
     best_recall,
     evaluate,
     judge_warnings,
+    load_period,
     previous_result,
 )
+from buildcast.features import FEATURES_PATH
+from buildcast.labels import LABELS_PATH
+from buildcast.split import SPLIT_PATH
 
 # From the highest to the lowest score: fail, pass, fail, pass, pass, fail.
 FAILED = np.array([1, 0, 1, 0, 0, 1], dtype=bool)
@@ -87,6 +91,22 @@ def test_baselines() -> None:
     runs = pd.DataFrame({"previous_failed": [True, False, None]})
     assert list(previous_result(runs)) == [True, False, False]
     assert list(always_pass(runs)) == [False, False, False]
+
+
+def test_test_period_is_only_loaded_on_purpose(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / SPLIT_PATH).parent.mkdir(parents=True)
+    runs = pd.DataFrame({"repo": "a/b", "run_id": [1, 2]})
+    runs.assign(period=["validation", "test"]).to_parquet(SPLIT_PATH)
+    runs.assign(failed=[True, False]).to_parquet(LABELS_PATH)
+    runs.assign(previous_failed=[False, True]).to_parquet(FEATURES_PATH)
+
+    assert list(load_period("validation")["run_id"]) == [1]
+    with pytest.raises(ValueError, match="final evaluation"):
+        load_period("test")
+    assert list(load_period("test", open_test=True)["run_id"]) == [2]
 
 
 def test_config_has_the_minimum_of_the_decision() -> None:
