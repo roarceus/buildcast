@@ -57,3 +57,50 @@ uv run dvc checkout
 If that version is not in the local cache, use `dvc pull` instead. Both stop if `data/raw` has files that
 were never saved. Don't answer that with `--force`: it deletes them, and GitHub removes runs after about
 8.5 months, so they may be impossible to download again.
+
+## Experiment tracking
+
+[MLflow](https://mlflow.org) records every training run with its code, data and settings. It runs in
+Docker with a Postgres database. The design is in [ADR 0019](docs/decisions/0019-tracking-setup.md).
+
+**Setup.** Put a `POSTGRES_PASSWORD` in `.env` (see `.env.example`), for example from
+`openssl rand -hex 24`. Postgres saves it at the first start.
+
+**Start and stop the server:**
+
+```bash
+docker compose up --detach --wait
+docker compose down
+```
+
+The web page is http://localhost:5000, also from Windows if this runs in WSL. The server has no login
+and is only reachable from this machine. It uses about 2 GB of memory.
+
+`docker compose down` keeps all runs and models. **`docker compose down --volumes` deletes them.**
+
+**Judge the baselines and save them as runs:**
+
+```bash
+uv run python -m buildcast.evaluation
+```
+
+Commit first. A run started with uncommitted changes is saved with the tag `git_dirty = true`. If the
+data is not the version in `dvc.lock`, no run is started.
+
+**Back up** the database and the files while the server runs. One is useless without the other:
+
+```bash
+mkdir -p ../buildcast-mlflow-backup
+docker compose exec -T postgres pg_dump --username=mlflow --format=custom mlflow > ../buildcast-mlflow-backup/mlflow.dump
+docker compose exec -T mlflow tar -C /artifacts -cf - . > ../buildcast-mlflow-backup/artifacts.tar
+```
+
+**Restore** on a machine without MLflow data. The database comes first, before MLflow creates its own
+tables:
+
+```bash
+docker compose up --detach --wait postgres
+docker compose exec -T postgres pg_restore --username=mlflow --dbname=mlflow --exit-on-error < ../buildcast-mlflow-backup/mlflow.dump
+docker compose up --detach --wait
+docker compose exec -T mlflow tar -C /artifacts -xf - < ../buildcast-mlflow-backup/artifacts.tar
+```

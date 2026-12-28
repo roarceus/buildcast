@@ -1,0 +1,5 @@
+# Settings for experiment tracking. The rules are in docs/decisions/0019-tracking-setup.md
+tracking_uri: http://127.0.0.1:5000
+experiment: buildcast
+# Seconds to wait for the server before the first run is created.
+timeout_seconds: 5

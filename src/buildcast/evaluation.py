@@ -1,12 +1,14 @@
 """How models and baselines are judged. The rules are in ADR 0018.
 
-`evaluate` is used for every model. `python -m buildcast.evaluation` prints the baselines on the
-validation period. The test period is not read here.
+`evaluate` is used for every model. `python -m buildcast.evaluation` judges the baselines on the
+validation period and saves them in MLflow. The test period is not read here.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+import mlflow
 import numpy as np
 import pandas as pd
 import yaml
@@ -15,6 +17,7 @@ from sklearn.metrics import average_precision_score, precision_recall_curve
 from buildcast.features import FEATURES_PATH
 from buildcast.labels import LABELS_PATH
 from buildcast.split import SPLIT_PATH, TEST, VALIDATION
+from buildcast.tracking import TrackingConfig, start_run
 
 
 @dataclass(frozen=True)
@@ -78,6 +81,12 @@ def judge_warnings(failed: np.ndarray, warned: np.ndarray) -> WarningResult:
     )
 
 
+def primary_metric(result: WarningResult, min_precision: float) -> float:
+    """Return the recall, or 0 if the warnings are not precise enough."""
+    precise = result.precision is not None and result.precision >= min_precision
+    return result.recall or 0.0 if precise else 0.0
+
+
 def best_recall(
     failed: np.ndarray, scores: np.ndarray, min_precision: float
 ) -> OperatingPoint | None:
@@ -105,7 +114,7 @@ def evaluate(
     baseline = judge_warnings(failed, previous_failed)
     baseline_precision = baseline.precision or 0.0
     baseline_recall = baseline.recall or 0.0
-    baseline_primary = baseline_recall if baseline_precision >= min_precision else 0.0
+    baseline_primary = primary_metric(baseline, min_precision)
 
     point = best_recall(failed, scores, min_precision)
     primary = point.recall if point else 0.0
@@ -130,6 +139,14 @@ def previous_result(runs: pd.DataFrame) -> np.ndarray:
     return (runs["previous_failed"] == True).to_numpy(dtype=bool)  # noqa: E712
 
 
+BASELINES: dict[str, Callable[[pd.DataFrame], np.ndarray]] = {
+    "always-pass": always_pass,
+    "previous-result": previous_result,
+}
+# Every tracked run needs a seed (ADR 0019). Nothing in the baselines is random.
+BASELINE_SEED = 0
+
+
 def load_period(period: str, *, open_test: bool = False) -> pd.DataFrame:
     """Return the runs of one period with their features and `failed`.
 
@@ -149,27 +166,55 @@ def load_period(period: str, *, open_test: bool = False) -> pd.DataFrame:
     return runs.astype({"failed": bool})
 
 
-def main() -> None:
-    """Print both baselines on the validation period, overall and per repository."""
-    config = EvaluationConfig.from_yaml(Path("configs/evaluation.yaml"))
-    runs = load_period(VALIDATION)
-    print(f"Baselines on {VALIDATION}, minimum precision {config.min_precision:.0%}")
-    print("| Repository | Baseline | Runs | Failed | Warnings | Precision | Recall |")
-    print("|---|---|---|---|---|---|---|")
+def track_baselines(runs: pd.DataFrame, min_precision: float, tracking: TrackingConfig) -> None:
+    """Judge both baselines on runs of the validation period, print the results and save them."""
+    params = {"period": VALIDATION, "min_precision": min_precision}
+    for name, baseline in BASELINES.items():
+        result = judge_warnings(runs["failed"].to_numpy(), baseline(runs))
+        metrics = {
+            "runs": result.runs,
+            "failures": result.failures,
+            "warnings": result.warnings,
+            "recall_at_min_precision": primary_metric(result, min_precision),
+        }
+        # Not defined without warnings or without failures. Saving 0 would be wrong.
+        if result.precision is not None:
+            metrics["precision"] = result.precision
+        if result.recall is not None:
+            metrics["recall"] = result.recall
+        table = _table(runs, baseline)
+        with start_run(name, params, BASELINE_SEED, tracking):
+            mlflow.log_metrics(metrics)
+            mlflow.log_text(table, "per_repository.md")
+        print(f"\n{name} on {VALIDATION}\n\n{table}")
+
+
+def _table(runs: pd.DataFrame, baseline: Callable[[pd.DataFrame], np.ndarray]) -> str:
+    """Return the result of a baseline over all runs and per repository, as a Markdown table."""
+    lines = [
+        "| Repository | Runs | Failed | Warnings | Precision | Recall |",
+        "|---|---|---|---|---|---|",
+    ]
     for repo, group in [("all", runs), *runs.groupby("repo")]:
-        for name, warned in (
-            ("always pass", always_pass(group)),
-            ("previous result", previous_result(group)),
-        ):
-            result = judge_warnings(group["failed"].to_numpy(), warned)
-            print(
-                f"| {repo} | {name} | {result.runs} | {result.failures} | {result.warnings} "
-                f"| {_percent(result.precision)} | {_percent(result.recall)} |"
-            )
+        result = judge_warnings(group["failed"].to_numpy(), baseline(group))
+        lines.append(
+            f"| {repo} | {result.runs} | {result.failures} | {result.warnings} "
+            f"| {_percent(result.precision)} | {_percent(result.recall)} |"
+        )
+    return "\n".join(lines)
 
 
 def _percent(share: float | None) -> str:
     return "none" if share is None else f"{share:.1%}"
+
+
+def main() -> None:
+    """Judge both baselines on the validation period and save them in MLflow."""
+    track_baselines(
+        load_period(VALIDATION),
+        EvaluationConfig.from_yaml(Path("configs/evaluation.yaml")).min_precision,
+        TrackingConfig.from_yaml(Path("configs/tracking.yaml")),
+    )
 
 
 if __name__ == "__main__":

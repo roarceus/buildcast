@@ -1,0 +1,42 @@
+# MLflow and its database, for local use. The design is in docs/decisions/0019-tracking-setup.md
+# Start: docker compose up --detach --wait
+# `docker compose down` keeps the data. `down --volumes` deletes every run and model.
+services:
+  postgres:
+    image: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    environment:
+      POSTGRES_USER: mlflow
+      POSTGRES_DB: mlflow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env, see .env.example}
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      # Over TCP: during its first setup, Postgres already answers on the local socket.
+      test: [CMD, pg_isready, --host=127.0.0.1, --username=mlflow]
+      interval: 2s
+      retries: 30
+
+  mlflow:
+    # Keep the version equal to mlflow-skinny in pyproject.toml.
+    image: ghcr.io/mlflow/mlflow:v3.19.0-full@sha256:12f5b73739987707dd1aad93c2d8b7d6cac0a12afd3562d183ecfc38ac4b216b
+    # One worker is enough for one user. The default of 4 needs 2.5 GB of memory.
+    command: [mlflow, server, --host=0.0.0.0, --port=5000, --workers=1, --artifacts-destination=/artifacts]
+    environment:
+      MLFLOW_BACKEND_STORE_URI: postgresql://mlflow:${POSTGRES_PASSWORD}@postgres/mlflow
+    ports:
+      # The server has no login, so only this machine can reach it.
+      - 127.0.0.1:5000:5000
+    volumes:
+      - artifacts:/artifacts
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request as r; r.urlopen('http://127.0.0.1:5000/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  postgres:
+  artifacts:

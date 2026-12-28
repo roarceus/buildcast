@@ -48,8 +48,12 @@ repositories change, automatically and safely.
 - **Split and evaluation**: the `split` stage assigns every labeled run to training, validation or
   test by its start (`src/buildcast/split.py`, ADR 0018). `src/buildcast/evaluation.py` judges every
   model by its recall at a precision of at least 50% and compares it with the baselines (always pass,
-  previous result on the branch). `uv run python -m buildcast.evaluation` prints the baselines.
-- **Training**: logistic regression and XGBoost; everything logged to MLflow.
+  previous result on the branch). `uv run python -m buildcast.evaluation` judges the
+  baselines and saves them in MLflow.
+- **Experiment tracking**: MLflow and Postgres in docker compose (`compose.yaml`, ADR 0019). Every run
+  starts with `start_run` (`src/buildcast/tracking.py`), which records parameters, seed, git SHA and
+  data hashes, and stops if one is missing or the data is not the version in `dvc.lock`.
+- **Training**: logistic regression and XGBoost; every run is tracked.
 - **Promotion gate**: challenger must beat the champion (and the last-run baseline) on the
   most recent time window by the margin defined in its ADR. Promotion = registry alias +
   a PR bumping the served model version (GitOps).
