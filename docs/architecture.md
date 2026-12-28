@@ -43,7 +43,8 @@ repositories change, automatically and safely.
   depend on its report, so they only run on data that passed.
 - **Features**: computed only from information available at run start (changed files,
   paths touched, commit size, author/workflow/branch recent failure rates, time). One code
-  path for offline and online features.
+  path for offline and online features (`src/buildcast/features.py`, ADR 0017). `docs/features.md`
+  describes each one.
 - **Training**: time-based splits; baselines (always-pass, last-run-on-branch); logistic
   regression and XGBoost; everything logged to MLflow.
 - **Promotion gate**: challenger must beat the champion (and the last-run baseline) on the

@@ -42,8 +42,9 @@ of a push. For several data versions in one push, run `uv run dvc push` after ea
 
 Only one download can run at a time. A second one exits with an error.
 
-`dvc repro` downloads new runs, looks up missing finish times, labels the runs and checks the data. If a
-check fails, it stops and prints the failing rows. The rules are in [ADR 0016](docs/decisions/0016-data-quality-checks.md), the limits in
+`dvc repro` downloads new runs, looks up missing finish times, labels the runs, checks the data and
+computes the [features](docs/features.md). If a check fails, it stops and prints the failing rows. The
+rules are in [ADR 0016](docs/decisions/0016-data-quality-checks.md), the limits in
 `configs/validation.yaml`.
 
 **Go back to the data of an older commit:**
