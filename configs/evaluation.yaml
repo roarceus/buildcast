@@ -1,0 +1,3 @@
+# Settings for judging a model. The rules are in docs/decisions/0018-time-split-and-metric.md
+# At least this share of the warnings must be right.
+min_precision: 0.5
