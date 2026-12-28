@@ -7,10 +7,12 @@ from pathlib import Path
 
 import httpx
 import mlflow
+import pandas as pd
 import pytest
 import yaml
 
 from buildcast import tracking
+from buildcast.evaluation import track_baselines
 from buildcast.features import FEATURES_PATH
 from buildcast.tracking import DATA_PATHS, TrackingConfig, check_server, start_run
 
@@ -124,6 +126,27 @@ def test_crash_during_training_marks_the_run_as_failed(config: TrackingConfig) -
         with start_run("model", PARAMS, 42, config):
             raise ZeroDivisionError
     assert saved_runs(config)[0].info.status == "FAILED"
+
+
+def test_baselines_are_saved(config: TrackingConfig) -> None:
+    # 3 warnings, 1 of them right, and 2 failures.
+    failed = [True, True, False, False]
+    previous = [True, False, True, True]
+    runs = pd.DataFrame({"repo": "a/b", "failed": failed, "previous_failed": previous})
+    track_baselines(runs, 0.5, config)
+    saved = {run.info.run_name: run for run in saved_runs(config)}
+    counts = {"runs": 4, "failures": 2, "recall_at_min_precision": 0}
+    # Without warnings there is no precision, and 0 would be wrong.
+    assert saved["always-pass"].data.metrics == counts | {"warnings": 0, "recall": 0}
+    assert saved["previous-result"].data.metrics == counts | {
+        "warnings": 3,
+        "recall": 0.5,
+        "precision": pytest.approx(1 / 3),
+    }
+    table = mlflow.artifacts.load_text(
+        f"{saved['previous-result'].info.artifact_uri}/per_repository.md"
+    )
+    assert "| a/b | 4 | 2 | 3 | 33.3% | 50.0% |" in table
 
 
 @pytest.mark.parametrize(
