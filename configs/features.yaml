@@ -1,0 +1,21 @@
+# Settings for the features. The rules are in docs/decisions/0017-point-in-time-features.md.
+window_days: 14
+
+# Regular expressions for file paths, ignoring case. A commit touches a group if one file matches.
+paths:
+  tests:
+    - (^|/)(tests?|specs?|__tests__|testing|testdata)/
+    - (^|/)test_[^/]*$
+    - '[._-](test|spec)s?\.[^/]*$'
+    - tests?\.(cs|java|php|exs?)$
+  docs:
+    - (^|/)docs?/
+    - \.(md|rst|adoc)$
+  ci:
+    - ^\.github/
+  dependencies:
+    - (^|/)(package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$
+    - (^|/)(cargo\.(toml|lock)|go\.(mod|sum)|gemfile(\.lock)?|composer\.(json|lock)|mix\.(exs|lock))$
+    - (^|/)(pyproject\.toml|uv\.lock|poetry\.lock|setup\.(py|cfg)|requirements/?[^/]*\.txt)$
+    - (^|/)(pom\.xml|build\.gradle(\.kts)?|packages\.config|directory\.packages\.props)$
+    - \.(csproj|gemspec|versions\.toml)$

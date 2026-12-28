@@ -64,3 +64,19 @@ stages:
       - src/buildcast/validation.py
     outs:
       - data/processed/validation.json
+
+  features:
+    cmd: uv run python -m buildcast.features
+    deps:
+      - configs/features.yaml
+      - configs/ingestion.yaml
+      - configs/repos.yaml
+      - data/processed/labels.parquet
+      - data/processed/validation.json
+      - data/raw
+      - src/buildcast/config.py
+      - src/buildcast/features.py
+      - src/buildcast/labels.py
+      - src/buildcast/storage.py
+    outs:
+      - data/processed/features.parquet
