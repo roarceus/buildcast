@@ -53,4 +53,6 @@ testpaths = ["tests"]
 addopts = "-ra"
 
 [tool.uv]
-required-version = ">=0.14,<0.15"
+# The lower limit is the uv version that Dependabot runs. It can't update packages if its version is
+# outside this range. CI uses the newest version in the range.
+required-version = ">=0.13.7,<0.15"

@@ -39,7 +39,22 @@ commit SHA. uv for Python versions, dependencies and the lockfile.
 ## Consequences
 - Easier: one command (`make check`) means the same thing locally and in CI; a stale lockfile
   fails CI; the uv cache is keyed on `uv.lock`.
-- Harder: SHA-pinned actions need manual updates until dependency updates are automated; the
-  runner image (OS packages, system Python patch version) still changes without a commit.
-- Revisit if: builds need GPUs or long-running jobs (self-hosted runners), or action updates
-  become frequent enough to automate with a dependency update bot.
+- Harder: the runner image (OS packages, system Python patch version) still changes without a
+  commit.
+- Revisit if: builds need GPUs or long-running jobs (self-hosted runners).
+
+## Dependency updates
+Dependabot (`.github/dependabot.yml`) opens at most two pull requests in a normal month: one for
+GitHub Actions and one for Python packages. New releases wait 7 days. Security updates come
+separately and don't wait. I merge every update myself.
+
+- **Renovate** has more options, but it is a third-party app with write access to the repository, or
+  another job to run. I would switch if Dependabot can't express a rule I need.
+- **Updating by hand** needs no setup, but it is easy to forget and gives no security alerts.
+
+Dependabot brings its own uv, which can be older than mine (0.13.7 on 2026-12-27).
+`required-version` in `pyproject.toml` has to include it, or every Python update fails
+([dependabot-core#13199](https://github.com/dependabot/dependabot-core/issues/13199)).
+
+Passing tests don't prove that a model still predicts as well as before. Updates of libraries that
+train or run the model also need a comparison of its scores on the same data.
