@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import mlflow
+import mlflow.sklearn
 import numpy as np
 import pandas as pd
 import yaml
@@ -59,6 +60,9 @@ HOUR = "hour"
 
 LOGISTIC_REGRESSION = "logistic-regression"
 XGBOOST = "xgboost"
+
+# skops only loads types that it knows. These are also needed to load the saved model.
+TRUSTED_TYPES = ["numpy.dtype", "xgboost.core.Booster", "xgboost.sklearn.XGBClassifier"]
 
 Settings = dict[str, Any]
 
@@ -123,7 +127,14 @@ class Try:
 
     model: str
     settings: Settings
+    with_hour: bool
+    seed: int
     evaluation: Evaluation
+
+    @property
+    def primary(self) -> float:
+        """Return the primary metric."""
+        return self.evaluation.recall_at_min_precision
 
 
 def model_input(runs: pd.DataFrame) -> pd.DataFrame:
@@ -192,7 +203,7 @@ def train(
     runs: pd.DataFrame,
     *,
     max_iter: int,
-    with_hour: bool = False,
+    with_hour: bool,
 ) -> Pipeline:
     """Train a model on runs with `failed`. Returns the preparation and the model as one object."""
     settings = dict(settings)
@@ -228,41 +239,122 @@ def score(pipeline: Pipeline, runs: pd.DataFrame, min_precision: float) -> Evalu
     )
 
 
-def search(
-    model: str,
-    training: pd.DataFrame,
-    validation: pd.DataFrame,
-    config: TrainConfig,
-    min_precision: float,
-    tracking: TrackingConfig,
-) -> list[Try]:
-    """Train and evaluate every random setting of a model, and save each one in MLflow."""
-    seed = config.seeds[0]
-    tries = []
-    for number, settings in enumerate(pick_settings(config, model), start=1):
+class Trainer:
+    """Trains on one period, evaluates on another and saves every try in MLflow."""
+
+    def __init__(
+        self,
+        training: pd.DataFrame,
+        validation: pd.DataFrame,
+        config: TrainConfig,
+        min_precision: float,
+        tracking: TrackingConfig,
+    ) -> None:
+        self.training = training
+        self.validation = validation
+        self.config = config
+        self.min_precision = min_precision
+        self.tracking = tracking
+
+    def run(
+        self,
+        name: str,
+        model: str,
+        settings: Settings,
+        seed: int,
+        *,
+        with_hour: bool = False,
+        save: bool = False,
+    ) -> Try:
+        """Train and evaluate one model. `save` also stores the model itself."""
         params = {
             "model": model,
             "period": VALIDATION,
-            "min_precision": min_precision,
-            "with_hour": False,
+            "min_precision": self.min_precision,
+            "with_hour": with_hour,
             **settings,
         }
-        with start_run(f"{model}-search-{number}", params, seed, tracking):
-            pipeline = train(model, settings, seed, training, max_iter=config.max_iter)
-            result = score(pipeline, validation, min_precision)
+        with start_run(name, params, seed, self.tracking):
+            pipeline = train(
+                model,
+                settings,
+                seed,
+                self.training,
+                max_iter=self.config.max_iter,
+                with_hour=with_hour,
+            )
+            result = score(pipeline, self.validation, self.min_precision)
             mlflow.log_metrics(_metrics(result))
             # Far better on training than on validation means that the model memorized runs.
-            on_training = score(pipeline, training, min_precision)
+            on_training = score(pipeline, self.training, self.min_precision)
             mlflow.log_metric(
                 "training_recall_at_min_precision", on_training.recall_at_min_precision
             )
-        tries.append(Try(model, settings, result))
-    return tries
+            if save:
+                mlflow.sklearn.log_model(
+                    pipeline,
+                    name="model",
+                    serialization_format="skops",
+                    skops_trusted_types=TRUSTED_TYPES,
+                )
+        return Try(model, settings, with_hour, seed, result)
+
+    def search(self, model: str) -> list[Try]:
+        """Try every random setting of a model with the first seed."""
+        return [
+            self.run(f"{model}-search-{number}", model, settings, self.config.seeds[0])
+            for number, settings in enumerate(pick_settings(self.config, model), start=1)
+        ]
+
+    def repeat(self, winner: Try, *, with_hour: bool) -> list[Try]:
+        """Train the best setting once per seed. Logistic regression has no random step."""
+        seeds = self.config.seeds if winner.model == XGBOOST else self.config.seeds[:1]
+        hour = "hour" if with_hour else "no-hour"
+        return [
+            self.run(
+                f"{winner.model}-{hour}-seed-{seed}",
+                winner.model,
+                winner.settings,
+                seed,
+                with_hour=with_hour,
+            )
+            for seed in seeds
+        ]
 
 
 def best(tries: Sequence[Try]) -> Try:
     """Return the try with the highest primary metric. PR-AUC breaks ties."""
-    return max(tries, key=lambda t: (t.evaluation.recall_at_min_precision, t.evaluation.pr_auc))
+    return max(tries, key=lambda t: (t.primary, t.evaluation.pr_auc))
+
+
+def average(tries: Sequence[Try]) -> float:
+    """Return the average primary metric."""
+    return sum(t.primary for t in tries) / len(tries)
+
+
+def spread(tries: Sequence[Try]) -> float:
+    """Return the distance between the highest and the lowest primary metric."""
+    return max(t.primary for t in tries) - min(t.primary for t in tries)
+
+
+def clearly_better(new: Sequence[Try], simple: Sequence[Try], luck: float) -> bool:
+    """Return whether `new` beats the simpler choice by more than seeds alone can explain."""
+    return average(new) - average(simple) > luck
+
+
+def choose(tries: Mapping[tuple[str, bool], Sequence[Try]]) -> Try:
+    """Return the model to keep, from the tries per model and with or without the hour.
+
+    The simpler choice wins unless the other is clearly better: no hour before hour, and logistic
+    regression before XGBoost. Of the seeds, the first one is kept and not the best one.
+    """
+    luck = spread(tries[XGBOOST, False])
+    finalists = {
+        model: tries[model, clearly_better(tries[model, True], tries[model, False], luck)]
+        for model in (LOGISTIC_REGRESSION, XGBOOST)
+    }
+    simple, strong = finalists[LOGISTIC_REGRESSION], finalists[XGBOOST]
+    return (strong if clearly_better(strong, simple, luck) else simple)[0]
 
 
 def _metrics(result: Evaluation) -> dict[str, float]:
@@ -271,14 +363,34 @@ def _metrics(result: Evaluation) -> dict[str, float]:
 
 
 def main() -> None:
-    """Search the settings of both models and print the best of each."""
-    config = TrainConfig.from_yaml(Path("configs/train.yaml"))
-    min_precision = EvaluationConfig.from_yaml(Path("configs/evaluation.yaml")).min_precision
-    tracking = TrackingConfig.from_yaml(Path("configs/tracking.yaml"))
-    training, validation = load_period(TRAINING), load_period(VALIDATION)
+    """Search both models, repeat the best settings, and save the model that is kept."""
+    trainer = Trainer(
+        load_period(TRAINING),
+        load_period(VALIDATION),
+        TrainConfig.from_yaml(Path("configs/train.yaml")),
+        EvaluationConfig.from_yaml(Path("configs/evaluation.yaml")).min_precision,
+        TrackingConfig.from_yaml(Path("configs/tracking.yaml")),
+    )
+    tries = {}
     for model in (LOGISTIC_REGRESSION, XGBOOST):
-        winner = best(search(model, training, validation, config, min_precision, tracking))
-        print(f"{model}: {winner.settings}\n  {winner.evaluation}")
+        winner = best(trainer.search(model))
+        for with_hour in (False, True):
+            group = trainer.repeat(winner, with_hour=with_hour)
+            tries[model, with_hour] = group
+            print(
+                f"{model}, hour {with_hour}: average {average(group):.1%}, "
+                f"{min(t.primary for t in group):.1%} to {max(t.primary for t in group):.1%}"
+            )
+    kept = choose(tries)
+    trainer.run(
+        f"{kept.model}-kept",
+        kept.model,
+        kept.settings,
+        kept.seed,
+        with_hour=kept.with_hour,
+        save=True,
+    )
+    print(f"kept: {kept}")
 
 
 if __name__ == "__main__":

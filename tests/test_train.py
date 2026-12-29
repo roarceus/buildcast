@@ -3,12 +3,16 @@
 from pathlib import Path
 from typing import Any
 
+import mlflow
+import mlflow.sklearn
 import numpy as np
 import pandas as pd
 import pytest
 
+from buildcast import tracking
 from buildcast.evaluation import Evaluation
 from buildcast.features import FEATURE_FIELDS
+from buildcast.tracking import TrackingConfig
 from buildcast.train import (
     COUNTS,
     EVENT,
@@ -20,8 +24,10 @@ from buildcast.train import (
     YES_NO,
     Range,
     TrainConfig,
+    Trainer,
     Try,
     best,
+    choose,
     logistic_regression_input,
     model_input,
     pick_settings,
@@ -136,7 +142,9 @@ def test_unknown_scale_is_an_error() -> None:
 def test_same_seed_gives_the_same_scores(model: str) -> None:
     settings = pick_settings(CONFIG, model)[0]
     first, second = (
-        score(train(model, settings, 7, history(1), max_iter=1000), history(2), 0.5)
+        score(
+            train(model, settings, 7, history(1), max_iter=1000, with_hour=False), history(2), 0.5
+        )
         for _ in range(2)
     )
     assert first == second
@@ -147,7 +155,14 @@ def test_same_seed_gives_the_same_scores(model: str) -> None:
 def test_balanced_weights_raise_the_scores(model: str) -> None:
     settings = pick_settings(CONFIG, model)[0]
     none, balanced = (
-        train(model, {**settings, "class_weight": weight}, 7, history(1), max_iter=1000)
+        train(
+            model,
+            {**settings, "class_weight": weight},
+            7,
+            history(1),
+            max_iter=1000,
+            with_hour=False,
+        )
         .predict_proba(model_input(history(2)))[:, 1]
         .mean()
         for weight in ("none", "balanced")
@@ -155,9 +170,64 @@ def test_balanced_weights_raise_the_scores(model: str) -> None:
     assert balanced > none
 
 
+def tries(model: str, *recalls: float, with_hour: bool = False) -> list[Try]:
+    """Return one try per recall, with the seeds 0, 1, 2 and so on."""
+    return [
+        Try(model, {}, with_hour, seed, Evaluation(recall, 0.5, 0.4, 0.0, False))
+        for seed, recall in enumerate(recalls)
+    ]
+
+
 def test_best_try_has_the_highest_primary_metric_then_pr_auc() -> None:
-    tries = [
-        Try(XGBOOST, {"number": number}, Evaluation(recall, 0.5, pr_auc, 0.0, False))
+    options = [
+        Try(XGBOOST, {}, False, number, Evaluation(recall, 0.5, pr_auc, 0.0, False))
         for number, (recall, pr_auc) in enumerate([(0.2, 0.9), (0.3, 0.4), (0.3, 0.5)])
     ]
-    assert best(tries).settings == {"number": 2}
+    assert best(options).seed == 2
+
+
+# Without the hour, the seeds move XGBoost by 0.04: from 0.28 to 0.32, with an average of 0.30.
+@pytest.mark.parametrize(
+    ("logistic", "logistic_hour", "xgboost_hour", "kept"),
+    [
+        pytest.param(0.20, 0.20, 0.30, (XGBOOST, False), id="clear win for XGBoost"),
+        pytest.param(0.27, 0.27, 0.30, (LOGISTIC_REGRESSION, False), id="near tie"),
+        pytest.param(0.20, 0.20, 0.33, (XGBOOST, False), id="hour helps too little"),
+        pytest.param(0.20, 0.20, 0.35, (XGBOOST, True), id="hour helps"),
+        pytest.param(0.22, 0.29, 0.30, (LOGISTIC_REGRESSION, True), id="hour closes the gap"),
+    ],
+)
+def test_simpler_choice_wins_unless_the_other_is_clearly_better(
+    logistic: float, logistic_hour: float, xgboost_hour: float, kept: tuple[str, bool]
+) -> None:
+    chosen = choose(
+        {
+            (LOGISTIC_REGRESSION, False): tries(LOGISTIC_REGRESSION, logistic),
+            (LOGISTIC_REGRESSION, True): tries(LOGISTIC_REGRESSION, logistic_hour, with_hour=True),
+            (XGBOOST, False): tries(XGBOOST, 0.28, 0.32, 0.30),
+            (XGBOOST, True): tries(XGBOOST, *[xgboost_hour] * 3, with_hour=True),
+        }
+    )
+    assert (chosen.model, chosen.with_hour) == kept
+    # The first seed, although the second one has the best score.
+    assert chosen.seed == 0
+
+
+@pytest.mark.parametrize("model", [LOGISTIC_REGRESSION, XGBOOST])
+def test_saved_model_gives_the_same_scores(
+    model: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MLFLOW_ALLOW_FILE_STORE", "true")
+    # These checks have their own tests.
+    monkeypatch.setattr(tracking, "check_server", lambda config: None)
+    monkeypatch.setattr(tracking, "git_state", lambda: ("sha", False))
+    monkeypatch.setattr(tracking, "data_hashes", dict)
+    config = TrackingConfig((tmp_path / "runs").as_uri(), "test", timeout_seconds=1)
+    settings = pick_settings(CONFIG, model)[0]
+
+    trainer = Trainer(history(1), history(2), CONFIG, 0.5, config)
+    result = trainer.run("kept", model, settings, 0, save=True)
+
+    [saved] = mlflow.search_logged_models(output_format="list")
+    loaded = mlflow.sklearn.load_model(saved.model_uri)
+    assert score(loaded, history(2), 0.5) == result.evaluation
