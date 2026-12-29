@@ -55,7 +55,7 @@ Each choice and the alternatives it beat are recorded in `docs/decisions/`.
 |---|---|---|
 | Data | GitHub REST API (own client on httpx) → Parquet, DuckDB for queries, pandera for validation | [0002](docs/decisions/0002-data-storage.md), [0003](docs/decisions/0003-data-validation.md), [0013](docs/decisions/0013-github-api-client.md), [0014](docs/decisions/0014-ingestion-design.md), [0015](docs/decisions/0015-label-definition.md), [0016](docs/decisions/0016-data-quality-checks.md), [0017](docs/decisions/0017-point-in-time-features.md) |
 | Versioning | git + DVC (local remote, GCS in M7) | [0004](docs/decisions/0004-data-versioning.md) |
-| Training | scikit-learn, XGBoost; MLflow tracking + model registry | [0005](docs/decisions/0005-training-libraries.md), [0001](docs/decisions/0001-experiment-tracking.md), [0018](docs/decisions/0018-time-split-and-metric.md), [0019](docs/decisions/0019-tracking-setup.md), [0020](docs/decisions/0020-model-training-and-selection.md) |
+| Training | scikit-learn, XGBoost; MLflow tracking + model registry | [0005](docs/decisions/0005-training-libraries.md), [0001](docs/decisions/0001-experiment-tracking.md), [0018](docs/decisions/0018-time-split-and-metric.md), [0019](docs/decisions/0019-tracking-setup.md), [0020](docs/decisions/0020-model-training-and-selection.md), [0021](docs/decisions/0021-final-evaluation.md) |
 | Orchestration | Prefect | [0006](docs/decisions/0006-orchestration.md) |
 | Serving | FastAPI model service, Docker, GHCR | [0007](docs/decisions/0007-model-serving.md) |
 | Platform | kind locally, GKE in M7 (Terraform); Helm; Argo CD; Argo Rollouts | [0008](docs/decisions/0008-platform-and-delivery.md) |
