@@ -59,6 +59,8 @@ repositories change, automatically and safely.
 - **Final evaluation**: `src/buildcast/final_evaluation.py` judges the saved model once on the test
   period, by the rules in ADR 0021. The model and its thresholds are fixed in
   `configs/final_evaluation.yaml`. It is not a pipeline stage, because it must not run again on its own.
+- **Model card**: `python -m buildcast.model_card RUN_ID` writes `docs/model-card.md` from the MLflow run
+  of the final evaluation (`src/buildcast/model_card.py`). A missing value stops it.
 - **Promotion gate**: challenger must beat the champion (and the last-run baseline) on the
   most recent time window by the margin defined in its ADR. Promotion = registry alias +
   a PR bumping the served model version (GitOps).

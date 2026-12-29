@@ -5,7 +5,8 @@ production MLOps system: live data, versioned datasets, experiment tracking, a p
 gate, GitOps-driven canary rollouts on Kubernetes, drift monitoring and automatic
 retraining, shipped as a GitHub App.
 
-In progress. See [architecture](docs/architecture.md) and [roadmap](docs/roadmap.md).
+In progress. See [architecture](docs/architecture.md) and [roadmap](docs/roadmap.md). The
+[model card](docs/model-card.md) says how good the model is and where not to use it.
 
 ## Data
 
