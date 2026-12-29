@@ -107,4 +107,5 @@ def test_repositories_where_the_previous_result_is_better_are_named() -> None:
     first |= {"warning_recall": 0.3, "warning_precision": 0.3}
     second |= {"warning_recall": 0.3}
     card = model_card(TEMPLATE, report, EVALUATION, TRAINING)
-    assert f"there: {first['group']}." in card
+    assert f"In 1 of {len(report['validation']['by_repository'])} repositories" in card
+    assert f"better in both numbers:\n{first['group']}.\n" in card
