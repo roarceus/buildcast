@@ -53,7 +53,9 @@ repositories change, automatically and safely.
 - **Experiment tracking**: MLflow and Postgres in docker compose (`compose.yaml`, ADR 0019). Every run
   starts with `start_run` (`src/buildcast/tracking.py`), which records parameters, seed, git SHA and
   data hashes, and stops if one is missing or the data is not the version in `dvc.lock`.
-- **Training**: logistic regression and XGBoost; every run is tracked.
+- **Training**: the `train` stage searches settings for logistic regression and XGBoost, repeats the
+  best ones with several seeds and saves the kept model, with its feature preparation, in MLflow
+  (`src/buildcast/train.py`, ADR 0020). Results are in `docs/experiments/models.md`.
 - **Promotion gate**: challenger must beat the champion (and the last-run baseline) on the
   most recent time window by the margin defined in its ADR. Promotion = registry alias +
   a PR bumping the served model version (GitOps).
