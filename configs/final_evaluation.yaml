@@ -1,0 +1,37 @@
+# Settings of the final evaluation. The rules are in docs/decisions/0021-final-evaluation.md.
+# Everything here is fixed before the test period is opened.
+
+# The model that was kept in 2.4, as saved in MLflow, and its thresholds. Both are chosen on November.
+model_id: m-e745921467a94d22beec3edcb292b48d
+# Highest recall at a precision of at least 50%.
+warning_threshold: 0.36361929774284363
+# Highest recall at the precision of the previous result or higher.
+comparison_threshold: 0.2681533992290497
+
+# The model fails if its precision is further than this below the previous result.
+max_precision_loss: 0.03
+
+# Range of the difference: how often whole days are drawn, the seed, and the share it covers.
+draws: 5000
+seed: 0
+range: 0.95
+
+# Repositories with fewer failures are marked as too few to judge.
+min_failures: 30
+
+# The test period can't be opened before this day, because its last runs may not have finished.
+open_from: 2027-01-02
+
+# Removed from configs/repos.yaml in #17, so the model has never seen them. Their data ends on
+# 25 December. former_end is not included.
+former_start: 2026-11-01
+former_end: 2026-12-26
+former_repositories:
+  - cli/cli
+  - dotnet/BenchmarkDotNet
+  - fmtlib/fmt
+  - helm/helm
+  - psf/black
+  - pydantic/pydantic
+  - rubocop/rubocop
+  - tokio-rs/tokio
