@@ -17,6 +17,7 @@ from buildcast.final_evaluation import (
     flaky_failures,
     ranges,
 )
+from buildcast.final_evaluation_plot import plot
 from buildcast.split import SplitConfig
 
 SETTINGS = FinalConfig.from_yaml(Path("configs/final_evaluation.yaml"))
@@ -154,3 +155,11 @@ def test_test_period_opens_only_when_everything_is_ready(
     else:
         with pytest.raises(ValueError, match=error):
             check_open(SETTINGS, SPLIT, date.fromisoformat(today))
+
+
+def test_plot_shows_every_repository_with_failures() -> None:
+    runs = month(caught=1, missed=0, false_alarms=0, previous=0, wrong=0)
+    small = runs[:4].assign(repo="o/small")
+    report = evaluate_period(pd.concat([runs, small], ignore_index=True), CONFIG, 0.5)
+    names = [label.get_text() for label in plot(report, "test").axes[0].get_yticklabels()]
+    assert sorted(names) == ["o/r (30)", "o/small (2, too few)"]

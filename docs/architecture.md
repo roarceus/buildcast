@@ -56,6 +56,9 @@ repositories change, automatically and safely.
 - **Training**: the `train` stage searches settings for logistic regression and XGBoost, repeats the
   best ones with several seeds and saves the kept model, with its feature preparation, in MLflow
   (`src/buildcast/train.py`, ADR 0020). Results are in `docs/experiments/models.md`.
+- **Final evaluation**: `src/buildcast/final_evaluation.py` judges the saved model once on the test
+  period, by the rules in ADR 0021. The model and its thresholds are fixed in
+  `configs/final_evaluation.yaml`. It is not a pipeline stage, because it must not run again on its own.
 - **Promotion gate**: challenger must beat the champion (and the last-run baseline) on the
   most recent time window by the margin defined in its ADR. Promotion = registry alias +
   a PR bumping the served model version (GitOps).
