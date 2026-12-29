@@ -47,6 +47,7 @@ def model_card(template: str, report: Mapping[str, Any], evaluation: Run, traini
     }
     flaky = {row["likely_flaky"]: _percent(row["warning_recall"]) for row in result["by_flaky"]}
     repositories = result["by_repository"]
+    worse_in_both = [row["group"] for row in repositories if _worse_in_both(row)]
     tags, params = evaluation.data.tags, evaluation.data.params
     return Template(template).substitute(
         ranges,
@@ -63,6 +64,7 @@ def model_card(template: str, report: Mapping[str, Any], evaluation: Run, traini
         period=report["period"],
         days=result["days"],
         threshold=f"{float(params['warning_threshold']):.3f}",
+        comparison_threshold=f"{float(params['comparison_threshold']):.3f}",
         range=f"{float(params['range']):.0%}",
         min_failures=params["min_failures"],
         training_start=learned["start"],
@@ -89,6 +91,8 @@ def model_card(template: str, report: Mapping[str, Any], evaluation: Run, traini
         passes="passes" if result["passes"] else "does not pass",
         repositories=_repository_table(repositories),
         repository_count=len(repositories),
+        worse_in_both=len(worse_in_both),
+        worse_names=", ".join(worse_in_both) or "none",
         worse=sum(
             row["comparison_recall"] < row["previous_recall"]
             for row in repositories
@@ -101,6 +105,17 @@ def model_card(template: str, report: Mapping[str, Any], evaluation: Run, traini
         unknown_recall=history["unknown"],
         flaky_recall=flaky[True],
         not_flaky_recall=flaky[False],
+    )
+
+
+def _worse_in_both(row: Mapping[str, Any]) -> bool:
+    """Return whether the previous result has a higher recall and a higher precision."""
+    pairs = [
+        (row["warning_recall"], row["previous_recall"]),
+        (row["warning_precision"], row["previous_precision"]),
+    ]
+    return all(
+        model is not None and previous is not None and model < previous for model, previous in pairs
     )
 
 

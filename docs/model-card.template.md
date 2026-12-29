@@ -20,12 +20,15 @@ it warns that the run will probably fail.
 
 **Intended use**: an early hint for the developers of a repository.
 
+**Before you use it on a repository**, compare it with the simple rule "warn if the previous run on the
+branch failed". For some repositories the rule is better, see [Per repository](#per-repository).
+
 **Not intended for**
 - Blocking merges or skipping tests. $wrong_warnings of the warnings were wrong, and $missed of the
   failures got no warning.
 - Judging people. The recent failure rate of the author is one of the features. It says nothing about
   the quality of their work.
-- Reading the score as an exact probability. This was not checked.
+- Reading the score as a probability. Nobody checked that runs with a score of 0.4 fail 40% of the time.
 
 ## Data
 - $training_runs runs from $training_repositories public repositories, $training_failures of them failed
@@ -42,33 +45,38 @@ On the $period period, $failures of $runs runs failed ($failure_rate).
 |---|---|---|
 | Always pass | 0% | no warnings |
 | Previous result on the branch | $previous_recall | $previous_precision |
-| **Model, as used** | **$recall** ($recall_low to $recall_high) | **$precision** ($precision_low to $precision_high) |
-| Model, for the comparison | $comparison_recall | $comparison_precision |
+| **Model, warning threshold ($threshold)** | **$recall** ($recall_low to $recall_high) | **$precision** ($precision_low to $precision_high) |
+| Model, comparison threshold ($comparison_threshold) | $comparison_recall | $comparison_precision |
 
 The ranges cover $range of the results if whole days are drawn at random. PR-AUC is $pr_auc.
 
-The last row uses a lower threshold, with about the same precision as the previous result. There the
+A warning is given at the warning threshold. The comparison threshold only exists to compare the
+model with the previous result, because it was chosen to have about the same precision. There the
 model finds $difference points more failures ($difference_low to $difference_high). By the rules of
 [ADR 0021](decisions/0021-final-evaluation.md), it **$passes**.
 
 ### Per repository
-At the threshold that is used. Repositories with fewer than $min_failures failures say little.
+At the warning threshold. Repositories with fewer than $min_failures failures say little.
 
 $repositories
 
-At the comparison threshold, the model finds fewer failures than the previous result in $worse of
-$repository_count repositories.
+In $worse_in_both of $repository_count repositories, the previous result was better in both numbers:
+$worse_names.
+
+At the comparison threshold, the model finds fewer failures than the previous result in $worse
+repositories.
 
 ## Limitations
 - **Kind of repositories**: it learned from large, public open source projects and only from the
   workflows that run their main tests. Private projects, small ones and other workflows may behave
   differently. On $former_count other public repositories that it had never seen, it found $former_recall
-  of the failures with a precision of $former_precision. These had very low or very high failure rates.
-- **Runs without history**: if the branch has no earlier result, it finds $unknown_recall of the
+  of the failures with a precision of $former_precision. Those $former_count were left out of the training
+  because their failure rates were very low or very high.
+- **Runs without history**: if the workflow has no earlier result on the branch, it finds $unknown_recall of the
   failures. With one, it finds $known_recall.
 - **Flaky failures**: it finds $flaky_recall of the failures that passed when they were run again, and
   $not_flaky_recall of the others.
 - **Changing failure rate**: $training_failure_rate of the runs failed in the training period and
   $failure_rate in the $period period. If fewer runs fail, more warnings are wrong.
-- **Time**: it was evaluated on $days days. Older models get worse when projects change, and this card
+- **Time**: it was evaluated on $days days. A model can get worse when projects change, and this card
   does not show that.

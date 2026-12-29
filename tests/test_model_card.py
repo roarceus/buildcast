@@ -26,7 +26,12 @@ def run(run_id: str, sha: str, *, dirty: str = "false", **params: str) -> Any:
 
 
 EVALUATION = run(
-    "eval-run", "abcdef123", warning_threshold="0.3636", range="0.95", min_failures="30"
+    "eval-run",
+    "abcdef123",
+    warning_threshold="0.3636",
+    comparison_threshold="0.2682",
+    range="0.95",
+    min_failures="30",
 )
 TRAINING = run("train-run", "123456abc", model="xgboost", seed="0")
 
@@ -50,8 +55,9 @@ def test_numbers_come_from_the_report() -> None:
 
 
 def test_template_has_no_results_of_its_own() -> None:
-    # Always pass finds nothing by definition. Every other share has to be filled in.
-    assert re.findall(r"[\d.]+%", TEMPLATE) == ["0%"]
+    # 40% explains what a probability is, and always pass finds nothing by definition. Every other
+    # share has to be filled in.
+    assert re.findall(r"[\d.]+%", TEMPLATE) == ["40%", "0%"]
 
 
 @pytest.mark.parametrize("name", ["recall", "precision"])
@@ -89,3 +95,16 @@ def test_repository_without_warnings_or_failures_has_no_share() -> None:
         if line.startswith(f"| {row['group']} |")
     )
     assert "| none | none |" in line
+
+
+def test_repositories_where_the_previous_result_is_better_are_named() -> None:
+    report = copy.deepcopy(REPORT)
+    better = {"warning_recall": 0.5, "previous_recall": 0.4}
+    better |= {"warning_precision": 0.5, "previous_precision": 0.4}
+    for row in report["validation"]["by_repository"]:
+        row |= better
+    first, second = report["validation"]["by_repository"][:2]
+    first |= {"warning_recall": 0.3, "warning_precision": 0.3}
+    second |= {"warning_recall": 0.3}
+    card = model_card(TEMPLATE, report, EVALUATION, TRAINING)
+    assert f"there: {first['group']}." in card
