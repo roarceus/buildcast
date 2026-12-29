@@ -6,7 +6,7 @@ and the saved model. With `--open-test` it uses the test period, which is done o
 
 import argparse
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
@@ -42,6 +42,7 @@ class FinalConfig:
     """Settings of the final evaluation, see `configs/final_evaluation.yaml`."""
 
     model_id: str
+    training: Mapping[str, Any]
     warning_threshold: float
     comparison_threshold: float
     max_precision_loss: float
@@ -234,6 +235,11 @@ def former_runs(config: FinalConfig, end: date) -> pd.DataFrame:
     return runs[inside].astype({"failed": bool}).reset_index(drop=True)
 
 
+def _plain(value: Any) -> Any:
+    # JSON has no dates.
+    return value.isoformat() if isinstance(value, date) else value
+
+
 def _report_path(period: str) -> Path:
     return Path(f"reports/final_evaluation_{period}.json")
 
@@ -274,6 +280,7 @@ def main() -> None:
         report: Report = {
             "period": period,
             "model_id": config.model_id,
+            "training": {name: _plain(value) for name, value in config.training.items()},
             VALIDATION: evaluate_period(
                 scored(_with_flaky(load_period(VALIDATION))), config, min_precision
             ),

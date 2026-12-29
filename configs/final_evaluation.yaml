@@ -3,6 +3,13 @@
 
 # The model that was kept in 2.4, as saved in MLflow, and its thresholds. Both are chosen on November.
 model_id: m-e745921467a94d22beec3edcb292b48d
+# What the model learned from. Fixed, because a later data update can change these numbers slightly.
+training:
+  start: 2026-05-01
+  end: 2026-10-31
+  repositories: 23
+  runs: 57613
+  failures: 10104
 # Highest recall at a precision of at least 50%.
 warning_threshold: 0.36361929774284363
 # Highest recall at the precision of the previous result or higher.
