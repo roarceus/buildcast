@@ -1,23 +1,36 @@
-"""Tests for the preparation of the features in ADR 0020."""
+"""Tests for the training rules in ADR 0020."""
 
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pandas as pd
 import pytest
 
+from buildcast.evaluation import Evaluation
 from buildcast.features import FEATURE_FIELDS
 from buildcast.train import (
     COUNTS,
     EVENT,
     HOUR,
+    LOGISTIC_REGRESSION,
     NUMBERS,
     RATES,
+    XGBOOST,
     YES_NO,
+    Range,
+    TrainConfig,
+    Try,
+    best,
     logistic_regression_input,
     model_input,
+    pick_settings,
+    score,
+    train,
     xgboost_input,
 )
+
+CONFIG = TrainConfig.from_yaml(Path("configs/train.yaml"))
 
 
 def runs(count: int = 3, **columns: list[Any]) -> pd.DataFrame:
@@ -90,3 +103,61 @@ def test_hour_is_optional(preparation: Any) -> None:
     with_hour = prepare(preparation(with_hour=True), runs(), runs())
     assert not without.filter(like="hour").shape[1]
     assert with_hour.filter(like="hour").shape[1]
+
+
+def history(seed: int, count: int = 600) -> pd.DataFrame:
+    """Return made-up runs that fail more often if the branch failed before."""
+    random = np.random.default_rng(seed)
+    rate = random.random(count)
+    values = runs(count, branch_failure_rate=list(rate), files_changed=list(rate[::-1] * 100))
+    return values.assign(failed=random.random(count) < rate**2)
+
+
+@pytest.mark.parametrize("model", [LOGISTIC_REGRESSION, XGBOOST])
+def test_search_settings_are_repeatable_and_inside_the_ranges(model: str) -> None:
+    picked = pick_settings(CONFIG, model)
+    assert picked == pick_settings(CONFIG, model)
+    assert len(picked) == CONFIG.search_settings
+    for name, space in CONFIG.spaces[model].items():
+        values = [settings[name] for settings in picked]
+        if isinstance(space, Range):
+            assert all(space.low <= value <= space.high for value in values)
+            assert len(set(values)) > 1
+        else:
+            assert set(values) == set(space)
+
+
+def test_unknown_scale_is_an_error() -> None:
+    with pytest.raises(ValueError, match="unknown scale"):
+        Range(1, 2, "lgo")
+
+
+@pytest.mark.parametrize("model", [LOGISTIC_REGRESSION, XGBOOST])
+def test_same_seed_gives_the_same_scores(model: str) -> None:
+    settings = pick_settings(CONFIG, model)[0]
+    first, second = (
+        score(train(model, settings, 7, history(1), max_iter=1000), history(2), 0.5)
+        for _ in range(2)
+    )
+    assert first == second
+    assert first.recall_at_min_precision > 0
+
+
+@pytest.mark.parametrize("model", [LOGISTIC_REGRESSION, XGBOOST])
+def test_balanced_weights_raise_the_scores(model: str) -> None:
+    settings = pick_settings(CONFIG, model)[0]
+    none, balanced = (
+        train(model, {**settings, "class_weight": weight}, 7, history(1), max_iter=1000)
+        .predict_proba(model_input(history(2)))[:, 1]
+        .mean()
+        for weight in ("none", "balanced")
+    )
+    assert balanced > none
+
+
+def test_best_try_has_the_highest_primary_metric_then_pr_auc() -> None:
+    tries = [
+        Try(XGBOOST, {"number": number}, Evaluation(recall, 0.5, pr_auc, 0.0, False))
+        for number, (recall, pr_auc) in enumerate([(0.2, 0.9), (0.3, 0.4), (0.3, 0.5)])
+    ]
+    assert best(tries).settings == {"number": 2}

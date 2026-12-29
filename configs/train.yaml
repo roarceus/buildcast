@@ -8,10 +8,13 @@ search:
 # The best XGBoost setting is trained once per seed. The model that is kept uses the first one.
 seeds: [0, 1, 2, 3, 4]
 
+# Logistic regression stops after this many steps, even if it has not settled yet.
+max_iter: 1000
+
 # A list is a choice between values. A range has a low and a high end.
 # "log" gives small and large values the same chance: 0.01 to 0.1 is as likely as 0.1 to 1.
 logistic_regression:
-  C: {low: 0.001, high: 100, scale: log}
+  alpha: {low: 0.01, high: 1000, scale: log}
   class_weight: [none, balanced]
 
 xgboost:
