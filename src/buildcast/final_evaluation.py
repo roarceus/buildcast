@@ -179,7 +179,9 @@ def evaluate_period(runs: pd.DataFrame, config: FinalConfig, min_precision: floa
 
 
 def check_open(config: FinalConfig, split: SplitConfig, today: date) -> None:
-    """Raise ValueError if the test period may not be opened yet."""
+    """Raise ValueError if the test period may not be opened yet, or was opened before."""
+    if _report_path(TEST).exists():
+        raise ValueError(f"the test period was already used, see {_report_path(TEST)}")
     if today < config.open_from:
         raise ValueError(f"the test period can be opened from {config.open_from}")
     if git_state()[1]:
@@ -232,6 +234,10 @@ def former_runs(config: FinalConfig, end: date) -> pd.DataFrame:
     return runs[inside].astype({"failed": bool}).reset_index(drop=True)
 
 
+def _report_path(period: str) -> Path:
+    return Path(f"reports/final_evaluation_{period}.json")
+
+
 def _midnight(day: date) -> datetime:
     return datetime.combine(day, time(), tzinfo=UTC)
 
@@ -281,7 +287,7 @@ def main() -> None:
         report["former_repositories"] = evaluate_period(
             scored(former_runs(config, end)), config, min_precision
         )
-        path = Path(f"reports/final_evaluation_{period}.json")
+        path = _report_path(period)
         path.write_text(json.dumps(report, indent=2) + "\n")
         mlflow.log_artifact(str(path))
         result = report[period]

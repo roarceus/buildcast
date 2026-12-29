@@ -148,6 +148,7 @@ def test_test_period_opens_only_when_everything_is_ready(
 ) -> None:
     path = tmp_path / "split.parquet"
     pd.DataFrame({"started_at": [pd.Timestamp(last_run, tz="UTC")]}).to_parquet(path)
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(final_evaluation, "SPLIT_PATH", path)
     monkeypatch.setattr(final_evaluation, "git_state", lambda: ("sha", dirty))
     if error is None:
@@ -163,3 +164,13 @@ def test_plot_shows_every_repository_with_failures() -> None:
     report = evaluate_period(pd.concat([runs, small], ignore_index=True), CONFIG, 0.5)
     names = [label.get_text() for label in plot(report, "test").axes[0].get_yticklabels()]
     assert sorted(names) == ["o/r (30)", "o/small (2, too few)"]
+
+
+def test_test_period_can_not_be_opened_twice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    Path("reports").mkdir()
+    Path("reports/final_evaluation_test.json").write_text("{}")
+    with pytest.raises(ValueError, match="already used"):
+        check_open(SETTINGS, SPLIT, date(2027, 1, 5))
