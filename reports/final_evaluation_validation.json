@@ -1,0 +1,550 @@
+{
+  "period": "validation",
+  "model_id": "m-e745921467a94d22beec3edcb292b48d",
+  "validation": {
+    "days": 30,
+    "previous_result": {
+      "runs": 12232,
+      "failures": 1695,
+      "warnings": 1261,
+      "precision": 0.41712926249008725,
+      "recall": 0.31032448377581123
+    },
+    "model_at_warning_threshold": {
+      "runs": 12232,
+      "failures": 1695,
+      "warnings": 991,
+      "precision": 0.5005045408678103,
+      "recall": 0.2926253687315634,
+      "recall_at_min_precision": 0.2926253687315634
+    },
+    "model_at_comparison_threshold": {
+      "runs": 12232,
+      "failures": 1695,
+      "warnings": 1654,
+      "precision": 0.41717049576783555,
+      "recall": 0.40707964601769914
+    },
+    "pr_auc": 0.4059339597477527,
+    "ranges": {
+      "recall": [
+        0.2551586542704993,
+        0.33295971915139705
+      ],
+      "precision": [
+        0.4432681140697708,
+        0.5547670878352715
+      ],
+      "recall_difference": [
+        0.06702425971595967,
+        0.12799120197406744
+      ]
+    },
+    "recall_is_higher": true,
+    "precision_is_close": true,
+    "passes": true,
+    "by_repository": [
+      {
+        "group": "MudBlazor/MudBlazor",
+        "runs": 565,
+        "failures": 39,
+        "previous_recall": 0.5641025641025641,
+        "previous_precision": 0.5641025641025641,
+        "comparison_recall": 0.41025641025641024,
+        "comparison_precision": 0.5333333333333333,
+        "warning_recall": 0.28205128205128205,
+        "warning_precision": 0.6111111111111112,
+        "too_few_failures": false
+      },
+      {
+        "group": "aio-libs/aiohttp",
+        "runs": 597,
+        "failures": 242,
+        "previous_recall": 0.2644628099173554,
+        "previous_precision": 0.38095238095238093,
+        "comparison_recall": 0.4049586776859504,
+        "comparison_precision": 0.3967611336032389,
+        "warning_recall": 0.24793388429752067,
+        "warning_precision": 0.38961038961038963,
+        "too_few_failures": false
+      },
+      {
+        "group": "composer/composer",
+        "runs": 224,
+        "failures": 22,
+        "previous_recall": 0.13636363636363635,
+        "previous_precision": 0.2,
+        "comparison_recall": 0.18181818181818182,
+        "comparison_precision": 0.2857142857142857,
+        "warning_recall": 0.13636363636363635,
+        "warning_precision": 0.42857142857142855,
+        "too_few_failures": true
+      },
+      {
+        "group": "detekt/detekt",
+        "runs": 232,
+        "failures": 53,
+        "previous_recall": 0.39622641509433965,
+        "previous_precision": 0.5121951219512195,
+        "comparison_recall": 0.5094339622641509,
+        "comparison_precision": 0.4576271186440678,
+        "warning_recall": 0.32075471698113206,
+        "warning_precision": 0.4594594594594595,
+        "too_few_failures": false
+      },
+      {
+        "group": "diesel-rs/diesel",
+        "runs": 220,
+        "failures": 77,
+        "previous_recall": 0.4025974025974026,
+        "previous_precision": 0.5740740740740741,
+        "comparison_recall": 0.5974025974025974,
+        "comparison_precision": 0.5,
+        "warning_recall": 0.45454545454545453,
+        "warning_precision": 0.5223880597014925,
+        "too_few_failures": false
+      },
+      {
+        "group": "elixir-lang/elixir",
+        "runs": 363,
+        "failures": 37,
+        "previous_recall": 0.32432432432432434,
+        "previous_precision": 0.46153846153846156,
+        "comparison_recall": 0.2702702702702703,
+        "comparison_precision": 0.43478260869565216,
+        "warning_recall": 0.1891891891891892,
+        "warning_precision": 0.5384615384615384,
+        "too_few_failures": false
+      },
+      {
+        "group": "eslint/eslint",
+        "runs": 277,
+        "failures": 23,
+        "previous_recall": 0.30434782608695654,
+        "previous_precision": 0.4375,
+        "comparison_recall": 0.30434782608695654,
+        "comparison_precision": 0.3684210526315789,
+        "warning_recall": 0.21739130434782608,
+        "warning_precision": 0.5555555555555556,
+        "too_few_failures": true
+      },
+      {
+        "group": "gohugoio/hugo",
+        "runs": 180,
+        "failures": 27,
+        "previous_recall": 0.14814814814814814,
+        "previous_precision": 0.2222222222222222,
+        "comparison_recall": 0.3333333333333333,
+        "comparison_precision": 0.25,
+        "warning_recall": 0.14814814814814814,
+        "warning_precision": 0.3076923076923077,
+        "too_few_failures": true
+      },
+      {
+        "group": "laravel/framework",
+        "runs": 845,
+        "failures": 91,
+        "previous_recall": 0.2967032967032967,
+        "previous_precision": 0.4153846153846154,
+        "comparison_recall": 0.17582417582417584,
+        "comparison_precision": 0.3333333333333333,
+        "warning_recall": 0.0989010989010989,
+        "warning_precision": 0.36,
+        "too_few_failures": false
+      },
+      {
+        "group": "meta/docusaurus",
+        "runs": 693,
+        "failures": 25,
+        "previous_recall": 0.32,
+        "previous_precision": 0.5,
+        "comparison_recall": 0.2,
+        "comparison_precision": 0.35714285714285715,
+        "warning_recall": 0.12,
+        "warning_precision": 0.75,
+        "too_few_failures": true
+      },
+      {
+        "group": "mui/material-ui",
+        "runs": 1349,
+        "failures": 39,
+        "previous_recall": 0.4358974358974359,
+        "previous_precision": 0.4594594594594595,
+        "comparison_recall": 0.38461538461538464,
+        "comparison_precision": 0.45454545454545453,
+        "warning_recall": 0.3076923076923077,
+        "warning_precision": 0.75,
+        "too_few_failures": false
+      },
+      {
+        "group": "nushell/nushell",
+        "runs": 689,
+        "failures": 103,
+        "previous_recall": 0.22330097087378642,
+        "previous_precision": 0.25842696629213485,
+        "comparison_recall": 0.30097087378640774,
+        "comparison_precision": 0.32978723404255317,
+        "warning_recall": 0.1553398058252427,
+        "warning_precision": 0.34782608695652173,
+        "too_few_failures": false
+      },
+      {
+        "group": "puma/puma",
+        "runs": 480,
+        "failures": 141,
+        "previous_recall": 0.28368794326241137,
+        "previous_precision": 0.5970149253731343,
+        "comparison_recall": 0.6524822695035462,
+        "comparison_precision": 0.5317919075144508,
+        "warning_recall": 0.5390070921985816,
+        "warning_precision": 0.6031746031746031,
+        "too_few_failures": false
+      },
+      {
+        "group": "pytest-dev/pytest",
+        "runs": 375,
+        "failures": 46,
+        "previous_recall": 0.1956521739130435,
+        "previous_precision": 0.2727272727272727,
+        "comparison_recall": 0.391304347826087,
+        "comparison_precision": 0.3,
+        "warning_recall": 0.2608695652173913,
+        "warning_precision": 0.4,
+        "too_few_failures": false
+      },
+      {
+        "group": "rust-lang/rust-clippy",
+        "runs": 490,
+        "failures": 110,
+        "previous_recall": 0.41818181818181815,
+        "previous_precision": 0.4742268041237113,
+        "comparison_recall": 0.5818181818181818,
+        "comparison_precision": 0.4155844155844156,
+        "warning_recall": 0.4727272727272727,
+        "warning_precision": 0.5098039215686274,
+        "too_few_failures": false
+      },
+      {
+        "group": "scala/scala3",
+        "runs": 426,
+        "failures": 47,
+        "previous_recall": 0.44680851063829785,
+        "previous_precision": 0.525,
+        "comparison_recall": 0.40425531914893614,
+        "comparison_precision": 0.5,
+        "warning_recall": 0.3191489361702128,
+        "warning_precision": 0.6,
+        "too_few_failures": false
+      },
+      {
+        "group": "scikit-learn/scikit-learn",
+        "runs": 749,
+        "failures": 112,
+        "previous_recall": 0.29464285714285715,
+        "previous_precision": 0.35106382978723405,
+        "comparison_recall": 0.4107142857142857,
+        "comparison_precision": 0.3709677419354839,
+        "warning_recall": 0.2857142857142857,
+        "warning_precision": 0.47058823529411764,
+        "too_few_failures": false
+      },
+      {
+        "group": "sharkdp/bat",
+        "runs": 253,
+        "failures": 42,
+        "previous_recall": 0.09523809523809523,
+        "previous_precision": 0.18181818181818182,
+        "comparison_recall": 0.30952380952380953,
+        "comparison_precision": 0.22413793103448276,
+        "warning_recall": 0.19047619047619047,
+        "warning_precision": 0.2857142857142857,
+        "too_few_failures": false
+      },
+      {
+        "group": "spring-projects/spring-boot",
+        "runs": 684,
+        "failures": 119,
+        "previous_recall": 0.31932773109243695,
+        "previous_precision": 0.3140495867768595,
+        "comparison_recall": 0.23529411764705882,
+        "comparison_precision": 0.28,
+        "warning_recall": 0.1092436974789916,
+        "warning_precision": 0.2653061224489796,
+        "too_few_failures": false
+      },
+      {
+        "group": "tauri-apps/tauri",
+        "runs": 416,
+        "failures": 22,
+        "previous_recall": 0.6363636363636364,
+        "previous_precision": 0.7,
+        "comparison_recall": 0.6363636363636364,
+        "comparison_precision": 0.8235294117647058,
+        "warning_recall": 0.6363636363636364,
+        "warning_precision": 0.875,
+        "too_few_failures": true
+      },
+      {
+        "group": "traefik/traefik",
+        "runs": 720,
+        "failures": 50,
+        "previous_recall": 0.06,
+        "previous_precision": 0.07894736842105263,
+        "comparison_recall": 0.04,
+        "comparison_precision": 0.1111111111111111,
+        "warning_recall": 0.02,
+        "warning_precision": 0.08333333333333333,
+        "too_few_failures": false
+      },
+      {
+        "group": "vuejs/core",
+        "runs": 1102,
+        "failures": 162,
+        "previous_recall": 0.345679012345679,
+        "previous_precision": 0.5957446808510638,
+        "comparison_recall": 0.47530864197530864,
+        "comparison_precision": 0.6695652173913044,
+        "warning_recall": 0.4444444444444444,
+        "warning_precision": 0.8372093023255814,
+        "too_few_failures": false
+      },
+      {
+        "group": "yhirose/cpp-httplib",
+        "runs": 303,
+        "failures": 66,
+        "previous_recall": 0.3484848484848485,
+        "previous_precision": 0.45098039215686275,
+        "comparison_recall": 0.5,
+        "comparison_precision": 0.375,
+        "warning_recall": 0.2878787878787879,
+        "warning_precision": 0.475,
+        "too_few_failures": false
+      }
+    ],
+    "by_previous_result": [
+      {
+        "group": "known",
+        "runs": 8204,
+        "failures": 1055,
+        "previous_recall": 0.4985781990521327,
+        "previous_precision": 0.41712926249008725,
+        "comparison_recall": 0.4815165876777251,
+        "comparison_precision": 0.4409722222222222,
+        "warning_recall": 0.3886255924170616,
+        "warning_precision": 0.5055487053020962,
+        "too_few_failures": false
+      },
+      {
+        "group": "unknown",
+        "runs": 4028,
+        "failures": 640,
+        "previous_recall": 0.0,
+        "previous_precision": null,
+        "comparison_recall": 0.284375,
+        "comparison_precision": 0.36254980079681276,
+        "warning_recall": 0.134375,
+        "warning_precision": 0.4777777777777778,
+        "too_few_failures": false
+      }
+    ],
+    "by_flaky": [
+      {
+        "likely_flaky": false,
+        "failures": 1556,
+        "warning_recall": 0.3110539845758355,
+        "comparison_recall": 0.4273778920308483,
+        "previous_recall": 0.32840616966580977
+      },
+      {
+        "likely_flaky": true,
+        "failures": 139,
+        "warning_recall": 0.08633093525179857,
+        "comparison_recall": 0.17985611510791366,
+        "previous_recall": 0.1079136690647482
+      }
+    ]
+  },
+  "former_repositories": {
+    "days": 30,
+    "previous_result": {
+      "runs": 2823,
+      "failures": 342,
+      "warnings": 256,
+      "precision": 0.41015625,
+      "recall": 0.30701754385964913
+    },
+    "model_at_warning_threshold": {
+      "runs": 2823,
+      "failures": 342,
+      "warnings": 250,
+      "precision": 0.436,
+      "recall": 0.31871345029239767,
+      "recall_at_min_precision": 0.0
+    },
+    "model_at_comparison_threshold": {
+      "runs": 2823,
+      "failures": 342,
+      "warnings": 417,
+      "precision": 0.37170263788968827,
+      "recall": 0.45321637426900585
+    },
+    "pr_auc": 0.3752667571543147,
+    "ranges": {
+      "recall": [
+        0.21030145929339486,
+        0.41621917734467534
+      ],
+      "precision": [
+        0.31924632903805816,
+        0.5247586633663366
+      ],
+      "recall_difference": [
+        0.056071498594863094,
+        0.2402498592342341
+      ]
+    },
+    "recall_is_higher": true,
+    "precision_is_close": false,
+    "passes": false,
+    "by_repository": [
+      {
+        "group": "cli/cli",
+        "runs": 187,
+        "failures": 9,
+        "previous_recall": 0.0,
+        "previous_precision": 0.0,
+        "comparison_recall": 0.0,
+        "comparison_precision": 0.0,
+        "warning_recall": 0.0,
+        "warning_precision": null,
+        "too_few_failures": true
+      },
+      {
+        "group": "dotnet/BenchmarkDotNet",
+        "runs": 91,
+        "failures": 32,
+        "previous_recall": 0.3125,
+        "previous_precision": 0.5263157894736842,
+        "comparison_recall": 0.59375,
+        "comparison_precision": 0.3584905660377358,
+        "warning_recall": 0.34375,
+        "warning_precision": 0.44,
+        "too_few_failures": false
+      },
+      {
+        "group": "fmtlib/fmt",
+        "runs": 443,
+        "failures": 16,
+        "previous_recall": 0.375,
+        "previous_precision": 0.2857142857142857,
+        "comparison_recall": 0.1875,
+        "comparison_precision": 0.16666666666666666,
+        "warning_recall": 0.1875,
+        "warning_precision": 0.17647058823529413,
+        "too_few_failures": true
+      },
+      {
+        "group": "helm/helm",
+        "runs": 256,
+        "failures": 8,
+        "previous_recall": 0.0,
+        "previous_precision": 0.0,
+        "comparison_recall": 0.0,
+        "comparison_precision": 0.0,
+        "warning_recall": 0.0,
+        "warning_precision": 0.0,
+        "too_few_failures": true
+      },
+      {
+        "group": "psf/black",
+        "runs": 204,
+        "failures": 18,
+        "previous_recall": 0.16666666666666666,
+        "previous_precision": 0.1875,
+        "comparison_recall": 0.1111111111111111,
+        "comparison_precision": 0.14285714285714285,
+        "warning_recall": 0.1111111111111111,
+        "warning_precision": 0.2,
+        "too_few_failures": true
+      },
+      {
+        "group": "pydantic/pydantic",
+        "runs": 622,
+        "failures": 151,
+        "previous_recall": 0.33112582781456956,
+        "previous_precision": 0.5050505050505051,
+        "comparison_recall": 0.4503311258278146,
+        "comparison_precision": 0.38636363636363635,
+        "warning_recall": 0.2980132450331126,
+        "warning_precision": 0.4787234042553192,
+        "too_few_failures": false
+      },
+      {
+        "group": "rubocop/rubocop",
+        "runs": 742,
+        "failures": 22,
+        "previous_recall": 0.045454545454545456,
+        "previous_precision": 0.05,
+        "comparison_recall": 0.045454545454545456,
+        "comparison_precision": 0.125,
+        "warning_recall": 0.045454545454545456,
+        "warning_precision": 0.25,
+        "too_few_failures": true
+      },
+      {
+        "group": "tokio-rs/tokio",
+        "runs": 278,
+        "failures": 86,
+        "previous_recall": 0.4069767441860465,
+        "previous_precision": 0.4861111111111111,
+        "comparison_recall": 0.7209302325581395,
+        "comparison_precision": 0.4460431654676259,
+        "warning_recall": 0.5465116279069767,
+        "warning_precision": 0.4895833333333333,
+        "too_few_failures": false
+      }
+    ],
+    "by_previous_result": [
+      {
+        "group": "known",
+        "runs": 1704,
+        "failures": 194,
+        "previous_recall": 0.5412371134020618,
+        "previous_precision": 0.41015625,
+        "comparison_recall": 0.4639175257731959,
+        "comparison_precision": 0.39473684210526316,
+        "warning_recall": 0.37628865979381443,
+        "warning_precision": 0.45625,
+        "too_few_failures": false
+      },
+      {
+        "group": "unknown",
+        "runs": 1119,
+        "failures": 148,
+        "previous_recall": 0.0,
+        "previous_precision": null,
+        "comparison_recall": 0.4391891891891892,
+        "comparison_precision": 0.3439153439153439,
+        "warning_recall": 0.24324324324324326,
+        "warning_precision": 0.4,
+        "too_few_failures": false
+      }
+    ],
+    "by_flaky": [
+      {
+        "likely_flaky": false,
+        "failures": 289,
+        "warning_recall": 0.3391003460207612,
+        "comparison_recall": 0.4740484429065744,
+        "previous_recall": 0.3391003460207612
+      },
+      {
+        "likely_flaky": true,
+        "failures": 53,
+        "warning_recall": 0.20754716981132076,
+        "comparison_recall": 0.33962264150943394,
+        "previous_recall": 0.1320754716981132
+      }
+    ]
+  }
+}
