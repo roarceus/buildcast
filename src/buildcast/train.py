@@ -7,7 +7,7 @@ scores of the best models to `SCORES_PATH`. The test period is not read here.
 
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -406,7 +406,13 @@ def summary(groups: Groups, kept: Try, config: TrainConfig, validation: pd.DataF
             }
             for (model, with_hour), group in groups.items()
         ],
-        "kept": asdict(replace(kept, pipeline=None)),
+        "kept": {
+            "model": kept.model,
+            "settings": kept.settings,
+            "with_hour": kept.with_hour,
+            "seed": kept.seed,
+            **asdict(kept.evaluation),
+        },
     }
 
 

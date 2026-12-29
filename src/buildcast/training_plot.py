@@ -45,7 +45,9 @@ def plot(scores: pd.DataFrame, min_precision: float) -> Figure:
         shown = np.flatnonzero(warnings >= _MIN_WARNINGS)
         axes.plot(recall[shown], precision[shown], color=color, linewidth=2, label=name, zorder=2)
         if point := best_recall(failed, score, min_precision):
-            _mark(axes, point.recall, point.precision, color, f"{point.recall:.1%}")
+            # Below the line of the weaker model, so that it doesn't touch the other one.
+            below = model == LOGISTIC_REGRESSION
+            _mark(axes, point.recall, point.precision, color, f"{point.recall:.1%}", below=below)
     baseline = judge_warnings(failed, scores["previous_failed"].to_numpy())
     if baseline.precision is not None and baseline.recall is not None:
         label = f"Previous result, {baseline.recall:.1%}"
