@@ -87,6 +87,16 @@ uv run python -m buildcast.evaluation
 Commit first. A run started with uncommitted changes is saved with the tag `git_dirty = true`. If the
 data is not the version in `dvc.lock`, no run is started.
 
+**Train the models**, about 2 minutes on 8 threads. The results are in
+[docs/experiments/models.md](docs/experiments/models.md):
+
+```bash
+uv run dvc repro --single-item train
+uv run dvc repro --single-item training_plot
+```
+
+Without `--single-item`, DVC first fetches new runs from GitHub.
+
 **Back up** the database and the files while the server runs. One is useless without the other:
 
 ```bash

@@ -96,3 +96,36 @@ stages:
       - src/buildcast/storage.py
     outs:
       - data/processed/split.parquet
+
+  # Needs the MLflow server. Every run of this stage adds its tries to the history there.
+  train:
+    cmd: uv run python -m buildcast.train
+    deps:
+      - configs/evaluation.yaml
+      - configs/tracking.yaml
+      - configs/train.yaml
+      - data/processed/features.parquet
+      - data/processed/labels.parquet
+      - data/processed/split.parquet
+      - data/processed/validation.json
+      - src/buildcast/evaluation.py
+      - src/buildcast/tracking.py
+      - src/buildcast/train.py
+    outs:
+      - data/processed/validation_scores.parquet
+    metrics:
+      - reports/training.json:
+          cache: false
+          # Without this, DVC deletes the committed file first, and every try is marked as dirty.
+          persist: true
+
+  training_plot:
+    cmd: uv run python -m buildcast.training_plot
+    deps:
+      - configs/evaluation.yaml
+      - data/processed/validation_scores.parquet
+      - src/buildcast/evaluation.py
+      - src/buildcast/training_plot.py
+    outs:
+      - reports/precision_recall.png:
+          cache: false

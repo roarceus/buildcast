@@ -266,3 +266,79 @@ stages:
       hash: md5
       md5: 736744d5259bbb3f3b27e40dc41b650d
       size: 1383932
+  train:
+    cmd: uv run python -m buildcast.train
+    deps:
+    - path: configs/evaluation.yaml
+      hash: md5
+      md5: a151cc175acbb2cdf2ec1c9821b8b049
+      size: 166
+    - path: configs/tracking.yaml
+      hash: md5
+      md5: 33c6c39388de3371ea7f7c7e53345f50
+      size: 234
+    - path: configs/train.yaml
+      hash: md5
+      md5: 5b7b492f32eaf4c56f569f16fac9d775
+      size: 1155
+    - path: data/processed/features.parquet
+      hash: md5
+      md5: 0d6fd2cc70bbef4d0a269733a4fbcab0
+      size: 2391187
+    - path: data/processed/labels.parquet
+      hash: md5
+      md5: 5678c6edc27141fcecf9ce367f5b9ac1
+      size: 2358363
+    - path: data/processed/split.parquet
+      hash: md5
+      md5: 736744d5259bbb3f3b27e40dc41b650d
+      size: 1383932
+    - path: data/processed/validation.json
+      hash: md5
+      md5: 0dd982b889d4c5d47dd4265fa28d6b56
+      size: 218
+    - path: src/buildcast/evaluation.py
+      hash: md5
+      md5: 28419ed184bf2099694e41d8f9424351
+      size: 8417
+    - path: src/buildcast/tracking.py
+      hash: md5
+      md5: c83aa0cc238b488627cd93b91f06c880
+      size: 3833
+    - path: src/buildcast/train.py
+      hash: md5
+      md5: 92957c28ac4138dfbc3729dcf1c7d529
+      size: 16015
+    outs:
+    - path: data/processed/validation_scores.parquet
+      hash: md5
+      md5: f3eedc72314f118fd46659b7e59209fd
+      size: 287191
+    - path: reports/training.json
+      hash: md5
+      md5: 387fe53c2f51a15c7cf2ffd3b6b811dc
+      size: 3229
+  training_plot:
+    cmd: uv run python -m buildcast.training_plot
+    deps:
+    - path: configs/evaluation.yaml
+      hash: md5
+      md5: a151cc175acbb2cdf2ec1c9821b8b049
+      size: 166
+    - path: data/processed/validation_scores.parquet
+      hash: md5
+      md5: f3eedc72314f118fd46659b7e59209fd
+      size: 287191
+    - path: src/buildcast/evaluation.py
+      hash: md5
+      md5: 28419ed184bf2099694e41d8f9424351
+      size: 8417
+    - path: src/buildcast/training_plot.py
+      hash: md5
+      md5: f727723253db1997cc44234e92040269
+      size: 4053
+    outs:
+    - path: reports/precision_recall.png
+      hash: md5
+      md5: de26a860b5a9dc86e4e67f6d68eea377
+      size: 94186
