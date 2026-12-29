@@ -1,5 +1,7 @@
 """Tests for the training rules in ADR 0020."""
 
+import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -32,11 +34,14 @@ from buildcast.train import (
     model_input,
     pick_settings,
     score,
+    summary,
     train,
     xgboost_input,
 )
+from buildcast.training_plot import plot
 
-CONFIG = TrainConfig.from_yaml(Path("configs/train.yaml"))
+# One thread: with more, tests that run at the same time slow each other down.
+CONFIG = replace(TrainConfig.from_yaml(Path("configs/train.yaml")), threads=1)
 
 
 def runs(count: int = 3, **columns: list[Any]) -> pd.DataFrame:
@@ -142,9 +147,7 @@ def test_unknown_scale_is_an_error() -> None:
 def test_same_seed_gives_the_same_scores(model: str) -> None:
     settings = pick_settings(CONFIG, model)[0]
     first, second = (
-        score(
-            train(model, settings, 7, history(1), max_iter=1000, with_hour=False), history(2), 0.5
-        )
+        score(train(model, settings, 7, history(1), CONFIG, with_hour=False), history(2), 0.5)
         for _ in range(2)
     )
     assert first == second
@@ -160,7 +163,7 @@ def test_balanced_weights_raise_the_scores(model: str) -> None:
             {**settings, "class_weight": weight},
             7,
             history(1),
-            max_iter=1000,
+            CONFIG,
             with_hour=False,
         )
         .predict_proba(model_input(history(2)))[:, 1]
@@ -231,3 +234,29 @@ def test_saved_model_gives_the_same_scores(
     [saved] = mlflow.search_logged_models(output_format="list")
     loaded = mlflow.sklearn.load_model(saved.model_uri)
     assert score(loaded, history(2), 0.5) == result.evaluation
+
+
+def test_summary_reports_average_and_spread_and_can_be_saved() -> None:
+    groups = {
+        (LOGISTIC_REGRESSION, False): tries(LOGISTIC_REGRESSION, 0.2),
+        (LOGISTIC_REGRESSION, True): tries(LOGISTIC_REGRESSION, 0.2, with_hour=True),
+        (XGBOOST, False): tries(XGBOOST, 0.28, 0.32, 0.30),
+        (XGBOOST, True): tries(XGBOOST, 0.3, 0.3, 0.3, with_hour=True),
+    }
+    report = json.loads(json.dumps(summary(groups, choose(groups), CONFIG, runs())))
+    assert report["models"][2]["recall_at_min_precision"] == pytest.approx(
+        {"average": 0.3, "lowest": 0.28, "highest": 0.32}
+    )
+    assert report["search_settings_per_model"] == CONFIG.search_settings
+    assert (report["kept"]["model"], report["kept"]["seed"]) == (XGBOOST, 0)
+
+
+def test_plot_shows_both_models_and_the_baseline() -> None:
+    values = history(1)
+    scores = values.assign(
+        **{XGBOOST: values["branch_failure_rate"], LOGISTIC_REGRESSION: values["files_changed"]},
+        previous_failed=values["branch_failure_rate"] > 0.5,
+    )
+    texts = {text.get_text() for text in plot(scores, 0.5).axes[0].texts}
+    assert "Minimum precision 50%" in texts
+    assert any(text.startswith("Previous result") for text in texts)

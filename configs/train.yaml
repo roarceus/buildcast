@@ -11,6 +11,9 @@ seeds: [0, 1, 2, 3, 4]
 # Logistic regression stops after this many steps, even if it has not settled yet.
 max_iter: 1000
 
+# Threads for XGBoost. Fixed, because rounding can differ with another number of threads.
+threads: 8
+
 # A list is a choice between values. A range has a low and a high end.
 # "log" gives small and large values the same chance: 0.01 to 0.1 is as likely as 0.1 to 1.
 logistic_regression:

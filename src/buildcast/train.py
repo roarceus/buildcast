@@ -1,11 +1,13 @@
 """Training: prepares the features, trains both models and searches for good settings.
 
 The rules are in ADR 0020. `python -m buildcast.train` trains on the training period, compares on
-the validation period and saves every try in MLflow. The test period is not read here.
+the validation period and saves every try in MLflow. It writes a summary to `REPORT_PATH` and the
+scores of the best models to `SCORES_PATH`. The test period is not read here.
 """
 
+import json
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +27,7 @@ from buildcast.evaluation import (
     Evaluation,
     EvaluationConfig,
     evaluate,
+    judge_warnings,
     load_period,
     previous_result,
 )
@@ -61,6 +64,9 @@ HOUR = "hour"
 LOGISTIC_REGRESSION = "logistic-regression"
 XGBOOST = "xgboost"
 
+REPORT_PATH = Path("reports/training.json")
+SCORES_PATH = Path("data/processed/validation_scores.parquet")
+
 # skops only loads types that it knows. These are also needed to load the saved model.
 TRUSTED_TYPES = ["numpy.dtype", "xgboost.core.Booster", "xgboost.sklearn.XGBClassifier"]
 
@@ -96,6 +102,7 @@ class TrainConfig:
     search_seed: int
     seeds: Sequence[int]
     max_iter: int
+    threads: int
     # For each model, the range or the list of values of each setting.
     spaces: Mapping[str, Mapping[str, Range | list[Any]]]
 
@@ -108,6 +115,7 @@ class TrainConfig:
             search_seed=values["search"]["seed"],
             seeds=values["seeds"],
             max_iter=values["max_iter"],
+            threads=values["threads"],
             spaces={
                 model: {
                     name: Range(**space) if isinstance(space, dict) else space
@@ -130,6 +138,7 @@ class Try:
     with_hour: bool
     seed: int
     evaluation: Evaluation
+    pipeline: Any = field(default=None, repr=False, compare=False)
 
     @property
     def primary(self) -> float:
@@ -201,8 +210,8 @@ def train(
     settings: Settings,
     seed: int,
     runs: pd.DataFrame,
+    config: TrainConfig,
     *,
-    max_iter: int,
     with_hour: bool,
 ) -> Pipeline:
     """Train a model on runs with `failed`. Returns the preparation and the model as one object."""
@@ -215,7 +224,7 @@ def train(
             LogisticRegression(
                 **settings,
                 class_weight="balanced" if balanced else None,
-                max_iter=max_iter,
+                max_iter=config.max_iter,
                 random_state=seed,
             ),
         )
@@ -224,7 +233,12 @@ def train(
         weight = (~failed).sum() / failed.sum() if balanced else 1.0
         pipeline = make_pipeline(
             xgboost_input(with_hour=with_hour),
-            XGBClassifier(**settings, scale_pos_weight=float(weight), random_state=seed),
+            XGBClassifier(
+                **settings,
+                scale_pos_weight=float(weight),
+                random_state=seed,
+                n_jobs=config.threads,
+            ),
         )
     return pipeline.fit(model_input(runs), failed)
 
@@ -280,7 +294,7 @@ class Trainer:
                 settings,
                 seed,
                 self.training,
-                max_iter=self.config.max_iter,
+                self.config,
                 with_hour=with_hour,
             )
             result = score(pipeline, self.validation, self.min_precision)
@@ -297,7 +311,7 @@ class Trainer:
                     serialization_format="skops",
                     skops_trusted_types=TRUSTED_TYPES,
                 )
-        return Try(model, settings, with_hour, seed, result)
+        return Try(model, settings, with_hour, seed, result, pipeline)
 
     def search(self, model: str) -> list[Try]:
         """Try every random setting of a model with the first seed."""
@@ -342,19 +356,58 @@ def clearly_better(new: Sequence[Try], simple: Sequence[Try], luck: float) -> bo
     return average(new) - average(simple) > luck
 
 
-def choose(tries: Mapping[tuple[str, bool], Sequence[Try]]) -> Try:
+Groups = Mapping[tuple[str, bool], Sequence[Try]]
+
+
+def finalists(groups: Groups) -> dict[str, Sequence[Try]]:
+    """Return the tries of each model with the hour, if it clearly helps, or without it."""
+    luck = spread(groups[XGBOOST, False])
+    return {
+        model: groups[model, clearly_better(groups[model, True], groups[model, False], luck)]
+        for model in (LOGISTIC_REGRESSION, XGBOOST)
+    }
+
+
+def choose(groups: Groups) -> Try:
     """Return the model to keep, from the tries per model and with or without the hour.
 
     The simpler choice wins unless the other is clearly better: no hour before hour, and logistic
     regression before XGBoost. Of the seeds, the first one is kept and not the best one.
     """
-    luck = spread(tries[XGBOOST, False])
-    finalists = {
-        model: tries[model, clearly_better(tries[model, True], tries[model, False], luck)]
-        for model in (LOGISTIC_REGRESSION, XGBOOST)
-    }
-    simple, strong = finalists[LOGISTIC_REGRESSION], finalists[XGBOOST]
+    simple, strong = finalists(groups).values()
+    luck = spread(groups[XGBOOST, False])
     return (strong if clearly_better(strong, simple, luck) else simple)[0]
+
+
+def summary(groups: Groups, kept: Try, config: TrainConfig, validation: pd.DataFrame) -> Settings:
+    """Return the results on the validation period, for the report."""
+    baseline = judge_warnings(validation["failed"].to_numpy(), previous_result(validation))
+    return {
+        "period": VALIDATION,
+        "search_settings_per_model": config.search_settings,
+        "luck": spread(groups[XGBOOST, False]),
+        "previous_result": asdict(baseline),
+        "models": [
+            {
+                "model": model,
+                "with_hour": with_hour,
+                "settings": group[0].settings,
+                "seeds": [t.seed for t in group],
+                "recall_at_min_precision": {
+                    "average": average(group),
+                    "lowest": min(t.primary for t in group),
+                    "highest": max(t.primary for t in group),
+                },
+                "average_pr_auc": sum(t.evaluation.pr_auc for t in group) / len(group),
+                "average_recall_at_baseline_precision": sum(
+                    t.evaluation.recall_at_baseline_precision for t in group
+                )
+                / len(group),
+            }
+            for (model, with_hour), group in groups.items()
+        ],
+        "kept": asdict(replace(kept, pipeline=None)),
+    }
 
 
 def _metrics(result: Evaluation) -> dict[str, float]:
@@ -364,24 +417,21 @@ def _metrics(result: Evaluation) -> dict[str, float]:
 
 def main() -> None:
     """Search both models, repeat the best settings, and save the model that is kept."""
+    config = TrainConfig.from_yaml(Path("configs/train.yaml"))
+    validation = load_period(VALIDATION)
     trainer = Trainer(
         load_period(TRAINING),
-        load_period(VALIDATION),
-        TrainConfig.from_yaml(Path("configs/train.yaml")),
+        validation,
+        config,
         EvaluationConfig.from_yaml(Path("configs/evaluation.yaml")).min_precision,
         TrackingConfig.from_yaml(Path("configs/tracking.yaml")),
     )
-    tries = {}
+    groups = {}
     for model in (LOGISTIC_REGRESSION, XGBOOST):
         winner = best(trainer.search(model))
         for with_hour in (False, True):
-            group = trainer.repeat(winner, with_hour=with_hour)
-            tries[model, with_hour] = group
-            print(
-                f"{model}, hour {with_hour}: average {average(group):.1%}, "
-                f"{min(t.primary for t in group):.1%} to {max(t.primary for t in group):.1%}"
-            )
-    kept = choose(tries)
+            groups[model, with_hour] = trainer.repeat(winner, with_hour=with_hour)
+    kept = choose(groups)
     trainer.run(
         f"{kept.model}-kept",
         kept.model,
@@ -390,7 +440,19 @@ def main() -> None:
         with_hour=kept.with_hour,
         save=True,
     )
-    print(f"kept: {kept}")
+
+    scores = validation[["repo", "run_id", "failed"]].assign(
+        previous_failed=previous_result(validation),
+        **{
+            model: group[0].pipeline.predict_proba(model_input(validation))[:, 1]
+            for model, group in finalists(groups).items()
+        },
+    )
+    scores.to_parquet(SCORES_PATH, index=False)
+    REPORT_PATH.parent.mkdir(exist_ok=True)
+    report = summary(groups, kept, config, validation)
+    REPORT_PATH.write_text(json.dumps(report, indent=2) + "\n")
+    print(json.dumps(report, indent=2))
 
 
 if __name__ == "__main__":

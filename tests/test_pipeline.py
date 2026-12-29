@@ -19,3 +19,14 @@ def test_saved_finish_times_are_kept_when_the_stage_runs() -> None:
 
 def test_ingest_stage_always_runs() -> None:
     assert STAGE["always_changed"] is True
+
+
+def test_training_only_runs_on_data_that_passed_the_checks() -> None:
+    assert "data/processed/validation.json" in STAGES["train"]["deps"]
+
+
+def test_training_does_not_delete_the_committed_results_first() -> None:
+    # A deleted file is an uncommitted change, so every try would be marked as dirty in MLflow.
+    assert STAGES["train"]["metrics"] == [
+        {"reports/training.json": {"cache": False, "persist": True}}
+    ]
